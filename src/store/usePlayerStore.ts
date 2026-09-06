@@ -33,6 +33,7 @@ interface PlayerState {
   toggleFootwork: () => void;
   toggleStanceGuide: () => void;
   selectForm: (formId: string) => void;
+  setStep: (index: number) => void;
 }
 
 export const usePlayerStore = create<PlayerState>((set, get) => ({
@@ -71,6 +72,14 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     const { currentForm } = get();
     if (index >= 0 && index < currentForm.steps.length) {
       set({ currentStepIndex: index, progress: 0 });
+    }
+  },
+
+  // Editor Mode: move to a step WITHOUT scrubbing the chamber->execution motion
+  setStep: (index: number) => {
+    const { currentForm } = get();
+    if (index >= 0 && index < currentForm.steps.length) {
+      set({ currentStepIndex: index, progress: 0, isPlaying: false });
     }
   },
 

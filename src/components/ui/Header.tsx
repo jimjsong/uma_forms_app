@@ -191,6 +191,7 @@ export const Header = () => {
                 <p>• <strong>Left / Right Arrow:</strong> Previous / Next Step</p>
                 <p>• <strong>M:</strong> Toggle Mirror Mode</p>
                 <p>• <strong>L:</strong> Toggle Step Loop</p>
+                <p>• <strong>E:</strong> Toggle Pose Editor (edit hand/foot positions per step)</p>
               </div>
             </div>
 
