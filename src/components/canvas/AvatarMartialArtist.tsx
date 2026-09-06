@@ -5,37 +5,45 @@ import * as THREE from 'three';
 import { SkeletonUtils } from 'three-stdlib';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { useEditorStore } from '../../store/useEditorStore';
+import { EDITOR_JOINTS } from '../../data/editorJoints';
 import { resolveStepPoses } from '../../lib/poseResolve';
 import { poseToQuatMap, blendQuatMaps, snapCurve, lerpAngle } from '../../lib/pose';
 
 // ══════════════════════════════════════════════════════════════════════════════
 // OFFICIAL KUKKIWON FIST (바른 주먹 - Barun Jumeok)
-// Applied fresh every frame on top of the pose (finger bones are never part
-// of pose keyframes, so pose smoothing never leaves the fist partially open).
+// Finger/thumb bones are NOT pose-driven. They are reset to the bind pose and
+// clenched fresh every frame: accumulating rotateX() on top of a still-clenched
+// quaternion (what the old code did) spirals the fingers and reads as flapping.
 // ══════════════════════════════════════════════════════════════════════════════
-function applyKukkiwonFists(bones: Map<string, THREE.Bone>) {
+function applyKukkiwonFists(
+  bones: Map<string, THREE.Bone>,
+  restQuats: Map<string, THREE.Quaternion>
+) {
   ['Left', 'Right'].forEach((side) => {
     const isLeft = side === 'Left';
     ['Index', 'Middle', 'Ring', 'Pinky'].forEach((finger) => {
       const b1 = bones.get(`mixamorig${side}Hand${finger}1`);
       const b2 = bones.get(`mixamorig${side}Hand${finger}2`);
       const b3 = bones.get(`mixamorig${side}Hand${finger}3`);
-      if (b1) b1.rotateX(1.35);
-      if (b2) b2.rotateX(1.52);
-      if (b3) b3.rotateX(1.26);
+      if (b1) { b1.quaternion.copy(restQuats.get(b1.name) ?? b1.quaternion); b1.rotateX(1.35); }
+      if (b2) { b2.quaternion.copy(restQuats.get(b2.name) ?? b2.quaternion); b2.rotateX(1.52); }
+      if (b3) { b3.quaternion.copy(restQuats.get(b3.name) ?? b3.quaternion); b3.rotateX(1.26); }
     });
     const t1 = bones.get(`mixamorig${side}HandThumb1`);
     const t2 = bones.get(`mixamorig${side}HandThumb2`);
     const t3 = bones.get(`mixamorig${side}HandThumb3`);
     if (t1) {
+      t1.quaternion.copy(restQuats.get(t1.name) ?? t1.quaternion);
       t1.rotateX(0.35);
       t1.rotateY(isLeft ? 0.52 : -0.52);
       t1.rotateZ(isLeft ? -1.05 : 1.05);
     }
-    if (t2) t2.rotateX(0.52);
-    if (t3) t3.rotateX(1.05);
+    if (t2) { t2.quaternion.copy(restQuats.get(t2.name) ?? t2.quaternion); t2.rotateX(0.52); }
+    if (t3) { t3.quaternion.copy(restQuats.get(t3.name) ?? t3.quaternion); t3.rotateX(1.05); }
   });
 }
+
+const FINGER_RE = /Hand(Thumb|Index|Middle|Ring|Pinky)\d$/;
 
 export const AvatarMartialArtist = () => {
   const isMirrorMode = usePlayerStore((s) => s.isMirrorMode);
@@ -170,13 +178,31 @@ export const AvatarMartialArtist = () => {
       }
     }
 
-    // 5. Smooth current pose toward the target, then re-clench fists.
-    //    Bones with no pose entry morph back to the bind pose.
+    // 5. Pose update. TWO categories of bones:
+    //    (a) Pose-driven: the ones in the target map plus all editor joints.
+    //        Smoothed in liveQuats state — persistent across frames, reset to
+    //        bind whenever a pose no longer mentions them (so removing a pose
+    //        or switching to a bind-pose step morphs back cleanly).
+    //    (b) Everything else (fingers, Toe_Ends, HeadTop_End): NOT smoothed.
+    //        They are reset to bind fresh each frame below. Writing smoothed
+    //        quats to them caused flapping: their fist clamp accumulated on
+    //        top of the still-clamped previous frame, spiraling, while the
+    //        slerp target stayed at bind.
+    const driven = (name: string) => targetMap!.has(name) || EDITOR_JOINTS.some((j) => name === `mixamorig${j}`);
+
     if (targetMap) {
       for (const [name, bone] of bones) {
-        if (/Hand(Thumb|Index|Middle|Ring|Pinky)/.test(name)) continue;
+        if (FINGER_RE.test(name)) continue; // handled by applyKukkiwonFists below
         const restQ = restQuats.get(name);
         if (!restQ) continue;
+        if (!driven(name)) {
+          // (b) non-driving bone: hold bind pose exactly, and drop its (stale)
+          // live state so it can morph from bind if it ever becomes driven.
+          bone.quaternion.copy(restQ);
+          liveQuats.current.delete(name);
+          continue;
+        }
+        // (a) driven bone: live state starts from bind, slerps toward target
         const targetQ = targetMap.get(name) ?? restQ;
         let live = liveQuats.current.get(name);
         if (!live) {
@@ -187,7 +213,7 @@ export const AvatarMartialArtist = () => {
         bone.quaternion.copy(live);
       }
     }
-    applyKukkiwonFists(bones);
+    applyKukkiwonFists(bones, restQuats);
   });
 
   return (
