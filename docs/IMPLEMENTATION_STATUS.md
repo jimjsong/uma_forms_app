@@ -61,6 +61,31 @@ Tracking execution against [IMPLEMENTATION_PLAN.md](file:///Users/jsong/projects
 
 ## Phase 2: Character Repair-versus-Replacement Decision
 
-**Status:** Ready to Begin  
-**Goal:** Formulate repair-vs-replacement assessment on remote machine `192.168.1.175` without disturbing port 9876.
+**Status:** Assessment Completed (Recommendation: Replace `sensei.glb`)  
+**Date:** 2026-09-07  
+**Goal:** Select an asset capable of instructional presentation before authoring full forms.
+
+### Verification Log
+- [x] **Headless Remote Blender Audit**: Ran `scripts/blender/inspect_mesh_and_rig.py` via Blender 5.2.0 LTS on `192.168.1.175` in isolated background process.
+- [x] **Topology Audit Result**:
+  - `sensei.glb` has **9,846 non-manifold boundary edges** (47.9% of all edges) and 100% triangulated soup from AI generator Tripo3D (`tripo_mat_c8c2eb3f`).
+  - Repair requires full manual retopology, re-UV unwrap, and complete re-weighting.
+- [x] **Alternate Model Assessment**:
+  - `avatar.glb` has clean manifold topology, but is a ReadyPlayerMe character in wedding/cowboy attire (`Wolf3D_Outfit_*`), unsuitable for Kukkiwon poomsae instruction.
+- [x] **Assessment Document**: Complete report and replacement specification published in [docs/qa/character-assessment.md](file:///Users/jsong/projects/uma_forms_app/docs/qa/character-assessment.md) and [docs/qa/character_inspection.json](file:///Users/jsong/projects/uma_forms_app/docs/qa/character_inspection.json).
+- [x] **Gate Status**: Documented recommendation to replace `sensei.glb` with a clean quad-topologized Dobok model. As prescribed in Section 15 of `IMPLEMENTATION_PLAN.md`, we continue independent schema and runtime engine work while awaiting product sign-off on the asset replacement.
+
+---
+
+## Phase 3: Blender Rig and Export Contract
+
+**Status:** Blocked on Production Asset Selection (proceeding with Phase 4 domain architecture in parallel)
+
+---
+
+## Phase 4: Introduce a Versioned Movement Model
+
+**Status:** In Progress  
+**Goal:** Represent martial arts stances, techniques, hand shapes, poses, and transitions independently of rendering code.
+
 

@@ -1,0 +1,720 @@
+[
+  {
+    "filepath": "/home/jim/projects/uma_forms_app_assets/models/sensei.glb",
+    "filename": "sensei.glb",
+    "armatures": [
+      {
+        "armature_name": "Armature",
+        "bone_count": 65,
+        "root_bones": [
+          "mixamorigHips"
+        ],
+        "key_joints_found": [
+          "mixamorigHips",
+          "mixamorigLeftArm",
+          "mixamorigLeftForeArm",
+          "mixamorigLeftHand",
+          "mixamorigLeftUpLeg",
+          "mixamorigLeftLeg",
+          "mixamorigLeftFoot"
+        ]
+      }
+    ],
+    "meshes": [
+      {
+        "mesh_name": "Icosphere",
+        "total_verts": 42,
+        "total_edges": 120,
+        "total_faces": 80,
+        "topology": {
+          "tris": 80,
+          "quads": 0,
+          "ngons": 0,
+          "tri_quad_ratio": "80:0",
+          "non_manifold_edges_count": 0,
+          "boundary_edges_count": 0,
+          "wire_edges_count": 0,
+          "loose_verts_count": 0
+        },
+        "uv_layers": {
+          "count": 1,
+          "active": "UVMap"
+        },
+        "skinning": {
+          "vertex_groups_count": 0,
+          "vertex_groups_sample": [],
+          "unweighted_verts": 0,
+          "max_influences_per_vert": 0,
+          "verts_with_over_4_influences": 0
+        },
+        "dimensions_meters": {
+          "width_x": 1.902,
+          "height_z": 2.0,
+          "depth_y": 2.0
+        },
+        "materials": []
+      },
+      {
+        "mesh_name": "tripo_node_c8c2eb3f",
+        "total_verts": 11056,
+        "total_edges": 20547,
+        "total_faces": 10416,
+        "topology": {
+          "tris": 10416,
+          "quads": 0,
+          "ngons": 0,
+          "tri_quad_ratio": "10416:0",
+          "non_manifold_edges_count": 9846,
+          "boundary_edges_count": 9846,
+          "wire_edges_count": 0,
+          "loose_verts_count": 0
+        },
+        "uv_layers": {
+          "count": 1,
+          "active": "UVMap"
+        },
+        "skinning": {
+          "vertex_groups_count": 65,
+          "vertex_groups_sample": [
+            "mixamorigHips",
+            "mixamorigSpine",
+            "mixamorigSpine1",
+            "mixamorigSpine2",
+            "mixamorigNeck",
+            "mixamorigHead",
+            "mixamorigHeadTop_End",
+            "mixamorigLeftShoulder",
+            "mixamorigLeftArm",
+            "mixamorigLeftForeArm",
+            "mixamorigLeftHand",
+            "mixamorigLeftHandThumb1"
+          ],
+          "unweighted_verts": 0,
+          "max_influences_per_vert": 4,
+          "verts_with_over_4_influences": 0
+        },
+        "dimensions_meters": {
+          "width_x": 1.0,
+          "height_z": 0.244,
+          "depth_y": 0.98
+        },
+        "materials": [
+          {
+            "name": "tripo_mat_c8c2eb3f",
+            "textures": [
+              "repaired_sensei_texture"
+            ],
+            "use_nodes": true
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "filepath": "/home/jim/projects/uma_forms_app_assets/models/avatar.glb",
+    "filename": "avatar.glb",
+    "armatures": [
+      {
+        "armature_name": "Armature",
+        "bone_count": 67,
+        "root_bones": [
+          "Hips"
+        ],
+        "key_joints_found": [
+          "Hips",
+          "LeftArm",
+          "LeftForeArm",
+          "LeftHand",
+          "LeftUpLeg",
+          "LeftLeg",
+          "LeftFoot"
+        ]
+      }
+    ],
+    "meshes": [
+      {
+        "mesh_name": "EyeLeft",
+        "total_verts": 120,
+        "total_edges": 325,
+        "total_faces": 206,
+        "topology": {
+          "tris": 206,
+          "quads": 0,
+          "ngons": 0,
+          "tri_quad_ratio": "206:0",
+          "non_manifold_edges_count": 32,
+          "boundary_edges_count": 32,
+          "wire_edges_count": 0,
+          "loose_verts_count": 0
+        },
+        "uv_layers": {
+          "count": 1,
+          "active": "UVMap"
+        },
+        "skinning": {
+          "vertex_groups_count": 67,
+          "vertex_groups_sample": [
+            "Hips",
+            "Spine",
+            "Spine1",
+            "Spine2",
+            "Neck",
+            "Head",
+            "HeadTop_End",
+            "LeftEye",
+            "RightEye",
+            "LeftShoulder",
+            "LeftArm",
+            "LeftForeArm"
+          ],
+          "unweighted_verts": 0,
+          "max_influences_per_vert": 1,
+          "verts_with_over_4_influences": 0
+        },
+        "dimensions_meters": {
+          "width_x": 0.038,
+          "height_z": 0.038,
+          "depth_y": 0.019
+        },
+        "materials": [
+          {
+            "name": "Wolf3D_Eye",
+            "textures": [
+              "baseColor"
+            ],
+            "use_nodes": true
+          }
+        ]
+      },
+      {
+        "mesh_name": "EyeRight",
+        "total_verts": 120,
+        "total_edges": 325,
+        "total_faces": 206,
+        "topology": {
+          "tris": 206,
+          "quads": 0,
+          "ngons": 0,
+          "tri_quad_ratio": "206:0",
+          "non_manifold_edges_count": 32,
+          "boundary_edges_count": 32,
+          "wire_edges_count": 0,
+          "loose_verts_count": 0
+        },
+        "uv_layers": {
+          "count": 1,
+          "active": "UVMap"
+        },
+        "skinning": {
+          "vertex_groups_count": 67,
+          "vertex_groups_sample": [
+            "Hips",
+            "Spine",
+            "Spine1",
+            "Spine2",
+            "Neck",
+            "Head",
+            "HeadTop_End",
+            "LeftEye",
+            "RightEye",
+            "LeftShoulder",
+            "LeftArm",
+            "LeftForeArm"
+          ],
+          "unweighted_verts": 0,
+          "max_influences_per_vert": 1,
+          "verts_with_over_4_influences": 0
+        },
+        "dimensions_meters": {
+          "width_x": 0.038,
+          "height_z": 0.038,
+          "depth_y": 0.019
+        },
+        "materials": [
+          {
+            "name": "Wolf3D_Eye",
+            "textures": [
+              "baseColor"
+            ],
+            "use_nodes": true
+          }
+        ]
+      },
+      {
+        "mesh_name": "Icosphere",
+        "total_verts": 42,
+        "total_edges": 120,
+        "total_faces": 80,
+        "topology": {
+          "tris": 80,
+          "quads": 0,
+          "ngons": 0,
+          "tri_quad_ratio": "80:0",
+          "non_manifold_edges_count": 0,
+          "boundary_edges_count": 0,
+          "wire_edges_count": 0,
+          "loose_verts_count": 0
+        },
+        "uv_layers": {
+          "count": 1,
+          "active": "UVMap"
+        },
+        "skinning": {
+          "vertex_groups_count": 0,
+          "vertex_groups_sample": [],
+          "unweighted_verts": 0,
+          "max_influences_per_vert": 0,
+          "verts_with_over_4_influences": 0
+        },
+        "dimensions_meters": {
+          "width_x": 1.902,
+          "height_z": 2.0,
+          "depth_y": 2.0
+        },
+        "materials": []
+      },
+      {
+        "mesh_name": "Wolf3D_Beard",
+        "total_verts": 143,
+        "total_edges": 378,
+        "total_faces": 236,
+        "topology": {
+          "tris": 236,
+          "quads": 0,
+          "ngons": 0,
+          "tri_quad_ratio": "236:0",
+          "non_manifold_edges_count": 48,
+          "boundary_edges_count": 48,
+          "wire_edges_count": 0,
+          "loose_verts_count": 0
+        },
+        "uv_layers": {
+          "count": 1,
+          "active": "UVMap"
+        },
+        "skinning": {
+          "vertex_groups_count": 67,
+          "vertex_groups_sample": [
+            "Hips",
+            "Spine",
+            "Spine1",
+            "Spine2",
+            "Neck",
+            "Head",
+            "HeadTop_End",
+            "LeftEye",
+            "RightEye",
+            "LeftShoulder",
+            "LeftArm",
+            "LeftForeArm"
+          ],
+          "unweighted_verts": 0,
+          "max_influences_per_vert": 1,
+          "verts_with_over_4_influences": 0
+        },
+        "dimensions_meters": {
+          "width_x": 0.095,
+          "height_z": 0.043,
+          "depth_y": 0.026
+        },
+        "materials": [
+          {
+            "name": "Wolf3D_Beard",
+            "textures": [
+              "baseColor.002",
+              "beard-26-N"
+            ],
+            "use_nodes": true
+          }
+        ]
+      },
+      {
+        "mesh_name": "Wolf3D_Body",
+        "total_verts": 1108,
+        "total_edges": 2772,
+        "total_faces": 1674,
+        "topology": {
+          "tris": 1674,
+          "quads": 0,
+          "ngons": 0,
+          "tri_quad_ratio": "1674:0",
+          "non_manifold_edges_count": 522,
+          "boundary_edges_count": 522,
+          "wire_edges_count": 0,
+          "loose_verts_count": 0
+        },
+        "uv_layers": {
+          "count": 1,
+          "active": "UVMap"
+        },
+        "skinning": {
+          "vertex_groups_count": 67,
+          "vertex_groups_sample": [
+            "Hips",
+            "Spine",
+            "Spine1",
+            "Spine2",
+            "Neck",
+            "Head",
+            "HeadTop_End",
+            "LeftEye",
+            "RightEye",
+            "LeftShoulder",
+            "LeftArm",
+            "LeftForeArm"
+          ],
+          "unweighted_verts": 0,
+          "max_influences_per_vert": 4,
+          "verts_with_over_4_influences": 0
+        },
+        "dimensions_meters": {
+          "width_x": 1.063,
+          "height_z": 1.039,
+          "depth_y": 0.253
+        },
+        "materials": [
+          {
+            "name": "Wolf3D_Body",
+            "textures": [
+              "baseColor.003",
+              "body-athletic-m-N"
+            ],
+            "use_nodes": true
+          }
+        ]
+      },
+      {
+        "mesh_name": "Wolf3D_Head",
+        "total_verts": 2162,
+        "total_edges": 6254,
+        "total_faces": 4094,
+        "topology": {
+          "tris": 4094,
+          "quads": 0,
+          "ngons": 0,
+          "tri_quad_ratio": "4094:0",
+          "non_manifold_edges_count": 226,
+          "boundary_edges_count": 226,
+          "wire_edges_count": 0,
+          "loose_verts_count": 0
+        },
+        "uv_layers": {
+          "count": 1,
+          "active": "UVMap"
+        },
+        "skinning": {
+          "vertex_groups_count": 67,
+          "vertex_groups_sample": [
+            "Hips",
+            "Spine",
+            "Spine1",
+            "Spine2",
+            "Neck",
+            "Head",
+            "HeadTop_End",
+            "LeftEye",
+            "RightEye",
+            "LeftShoulder",
+            "LeftArm",
+            "LeftForeArm"
+          ],
+          "unweighted_verts": 0,
+          "max_influences_per_vert": 4,
+          "verts_with_over_4_influences": 0
+        },
+        "dimensions_meters": {
+          "width_x": 0.192,
+          "height_z": 0.312,
+          "depth_y": 0.233
+        },
+        "materials": [
+          {
+            "name": "Wolf3D_Skin",
+            "textures": [
+              "baseColor.001"
+            ],
+            "use_nodes": true
+          }
+        ]
+      },
+      {
+        "mesh_name": "Wolf3D_Headwear",
+        "total_verts": 1486,
+        "total_edges": 3984,
+        "total_faces": 2498,
+        "topology": {
+          "tris": 2498,
+          "quads": 0,
+          "ngons": 0,
+          "tri_quad_ratio": "2498:0",
+          "non_manifold_edges_count": 474,
+          "boundary_edges_count": 474,
+          "wire_edges_count": 0,
+          "loose_verts_count": 0
+        },
+        "uv_layers": {
+          "count": 1,
+          "active": "UVMap"
+        },
+        "skinning": {
+          "vertex_groups_count": 67,
+          "vertex_groups_sample": [
+            "Hips",
+            "Spine",
+            "Spine1",
+            "Spine2",
+            "Neck",
+            "Head",
+            "HeadTop_End",
+            "LeftEye",
+            "RightEye",
+            "LeftShoulder",
+            "LeftArm",
+            "LeftForeArm"
+          ],
+          "unweighted_verts": 0,
+          "max_influences_per_vert": 1,
+          "verts_with_over_4_influences": 0
+        },
+        "dimensions_meters": {
+          "width_x": 0.307,
+          "height_z": 0.248,
+          "depth_y": 0.337
+        },
+        "materials": [
+          {
+            "name": "Wolf3D_Headwear",
+            "textures": [
+              "headwear-cowboy-05-D",
+              "headwear-cowboy-03-R",
+              "headwear-cowboy-03-N"
+            ],
+            "use_nodes": true
+          }
+        ]
+      },
+      {
+        "mesh_name": "Wolf3D_Outfit_Bottom",
+        "total_verts": 1418,
+        "total_edges": 3638,
+        "total_faces": 2236,
+        "topology": {
+          "tris": 2236,
+          "quads": 0,
+          "ngons": 0,
+          "tri_quad_ratio": "2236:0",
+          "non_manifold_edges_count": 568,
+          "boundary_edges_count": 568,
+          "wire_edges_count": 0,
+          "loose_verts_count": 0
+        },
+        "uv_layers": {
+          "count": 1,
+          "active": "UVMap"
+        },
+        "skinning": {
+          "vertex_groups_count": 67,
+          "vertex_groups_sample": [
+            "Hips",
+            "Spine",
+            "Spine1",
+            "Spine2",
+            "Neck",
+            "Head",
+            "HeadTop_End",
+            "LeftEye",
+            "RightEye",
+            "LeftShoulder",
+            "LeftArm",
+            "LeftForeArm"
+          ],
+          "unweighted_verts": 0,
+          "max_influences_per_vert": 4,
+          "verts_with_over_4_influences": 0
+        },
+        "dimensions_meters": {
+          "width_x": 0.414,
+          "height_z": 1.01,
+          "depth_y": 0.272
+        },
+        "materials": [
+          {
+            "name": "Wolf3D_Outfit_Bottom",
+            "textures": [
+              "outfit-wedding-01-v2-m-bottom-D",
+              "outfit-wedding-02-v2-m-bottom-M-outfit-wedding-02-v2-m-bottom-R",
+              "outfit-wedding-02-v2-m-bottom-N"
+            ],
+            "use_nodes": true
+          }
+        ]
+      },
+      {
+        "mesh_name": "Wolf3D_Outfit_Footwear",
+        "total_verts": 704,
+        "total_edges": 1840,
+        "total_faces": 1148,
+        "topology": {
+          "tris": 1148,
+          "quads": 0,
+          "ngons": 0,
+          "tri_quad_ratio": "1148:0",
+          "non_manifold_edges_count": 236,
+          "boundary_edges_count": 236,
+          "wire_edges_count": 0,
+          "loose_verts_count": 0
+        },
+        "uv_layers": {
+          "count": 1,
+          "active": "UVMap"
+        },
+        "skinning": {
+          "vertex_groups_count": 67,
+          "vertex_groups_sample": [
+            "Hips",
+            "Spine",
+            "Spine1",
+            "Spine2",
+            "Neck",
+            "Head",
+            "HeadTop_End",
+            "LeftEye",
+            "RightEye",
+            "LeftShoulder",
+            "LeftArm",
+            "LeftForeArm"
+          ],
+          "unweighted_verts": 0,
+          "max_influences_per_vert": 3,
+          "verts_with_over_4_influences": 0
+        },
+        "dimensions_meters": {
+          "width_x": 0.454,
+          "height_z": 0.134,
+          "depth_y": 0.344
+        },
+        "materials": [
+          {
+            "name": "Wolf3D_Outfit_Footwear",
+            "textures": [
+              "outfit-wedding-01-v2-m-footwear-D",
+              "outfit-wedding-02-v2-m-footwear-R",
+              "outfit-wedding-02-v2-m-footwear-N"
+            ],
+            "use_nodes": true
+          }
+        ]
+      },
+      {
+        "mesh_name": "Wolf3D_Outfit_Top",
+        "total_verts": 2251,
+        "total_edges": 5631,
+        "total_faces": 3419,
+        "topology": {
+          "tris": 3419,
+          "quads": 0,
+          "ngons": 0,
+          "tri_quad_ratio": "3419:0",
+          "non_manifold_edges_count": 1005,
+          "boundary_edges_count": 1005,
+          "wire_edges_count": 0,
+          "loose_verts_count": 0
+        },
+        "uv_layers": {
+          "count": 1,
+          "active": "UVMap"
+        },
+        "skinning": {
+          "vertex_groups_count": 67,
+          "vertex_groups_sample": [
+            "Hips",
+            "Spine",
+            "Spine1",
+            "Spine2",
+            "Neck",
+            "Head",
+            "HeadTop_End",
+            "LeftEye",
+            "RightEye",
+            "LeftShoulder",
+            "LeftArm",
+            "LeftForeArm"
+          ],
+          "unweighted_verts": 0,
+          "max_influences_per_vert": 4,
+          "verts_with_over_4_influences": 0
+        },
+        "dimensions_meters": {
+          "width_x": 0.972,
+          "height_z": 1.067,
+          "depth_y": 0.304
+        },
+        "materials": [
+          {
+            "name": "Wolf3D_Outfit_Top",
+            "textures": [
+              "outfit-wedding-01-v2-m-top-D",
+              "outfit-wedding-02-v2-m-top-M-outfit-wedding-02-v2-m-top-R",
+              "outfit-wedding-02-v2-m-top-N"
+            ],
+            "use_nodes": true
+          }
+        ]
+      },
+      {
+        "mesh_name": "Wolf3D_Teeth",
+        "total_verts": 84,
+        "total_edges": 180,
+        "total_faces": 100,
+        "topology": {
+          "tris": 100,
+          "quads": 0,
+          "ngons": 0,
+          "tri_quad_ratio": "100:0",
+          "non_manifold_edges_count": 60,
+          "boundary_edges_count": 60,
+          "wire_edges_count": 0,
+          "loose_verts_count": 0
+        },
+        "uv_layers": {
+          "count": 1,
+          "active": "UVMap"
+        },
+        "skinning": {
+          "vertex_groups_count": 67,
+          "vertex_groups_sample": [
+            "Hips",
+            "Spine",
+            "Spine1",
+            "Spine2",
+            "Neck",
+            "Head",
+            "HeadTop_End",
+            "LeftEye",
+            "RightEye",
+            "LeftShoulder",
+            "LeftArm",
+            "LeftForeArm"
+          ],
+          "unweighted_verts": 0,
+          "max_influences_per_vert": 1,
+          "verts_with_over_4_influences": 0
+        },
+        "dimensions_meters": {
+          "width_x": 0.056,
+          "height_z": 0.036,
+          "depth_y": 0.067
+        },
+        "materials": [
+          {
+            "name": "Wolf3D_Teeth",
+            "textures": [
+              "Wolf3D_Teeth"
+            ],
+            "use_nodes": true
+          }
+        ]
+      }
+    ]
+  }
+]
