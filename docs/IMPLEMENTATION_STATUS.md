@@ -85,7 +85,29 @@ Tracking execution against [IMPLEMENTATION_PLAN.md](file:///Users/jsong/projects
 
 ## Phase 4: Introduce a Versioned Movement Model
 
-**Status:** In Progress  
+**Status:** Completed (Gate Passed)  
+**Date:** 2026-09-07  
 **Goal:** Represent martial arts stances, techniques, hand shapes, poses, and transitions independently of rendering code.
+
+### Verification Log
+- [x] **Pure Serializable Domain Model**: Implemented in [src/domain/types.ts](file:///Users/jsong/projects/uma_forms_app/src/domain/types.ts) without Three.js object dependencies, using documented `[x, y, z, w]` quaternions and metric units.
+- [x] **Decoupled Sides**: Technique side and stance lead are strictly independent typed fields (demonstrated with `pose_left_stance_right_punch`). No English/Korean title parsing.
+- [x] **Runtime Schema Validator**: Implemented in [src/domain/validate.ts](file:///Users/jsong/projects/uma_forms_app/src/domain/validate.ts). Rejects:
+  - Dangling IDs and unresolved references
+  - Non-finite or invalid quaternions
+  - Negative/zero transition durations
+  - Empty movements list on approved forms
+  - Cross-step movement discontinuities
+- [x] **Pure Pose Resolution & Interpolation**: Built [src/domain/resolvePose.ts](file:///Users/jsong/projects/uma_forms_app/src/domain/resolvePose.ts) with pure SLERP quaternion interpolation, vector LERP, and explicit override precedence (`Base -> Pose Override -> Movement Contextual Override`).
+- [x] **Canonical Prototype Data**: Built [src/data/canonical/canonicalData.ts](file:///Users/jsong/projects/uma_forms_app/src/data/canonical/canonicalData.ts) containing 3 poses (`pose_joonbi`, `pose_left_arae_makgi`, `pose_left_stance_right_punch`) and 2 transitions.
+- [x] **Automated Test Suite**: Added Vitest test runner (`npm test`) with 11 automated unit tests in [src/domain/domain.test.ts](file:///Users/jsong/projects/uma_forms_app/src/domain/domain.test.ts) covering schema validation, error cases, independent sides, override precedence, and interpolation determinism. All 11 tests pass.
+
+---
+
+## Phase 5: Deterministic Playback Milestone
+
+**Status:** Ready to Begin  
+**Goal:** Implement pure timeline evaluation (time T -> state), deterministic scrubbing, and phase clock.
+
 
 
