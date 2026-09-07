@@ -32,14 +32,19 @@ function applyKukkiwonFists(
     const t1 = bones.get(`mixamorig${side}HandThumb1`);
     const t2 = bones.get(`mixamorig${side}HandThumb2`);
     const t3 = bones.get(`mixamorig${side}HandThumb3`);
+    // Thumb tucks across the OUTSIDE of the curled index/middle fingers.
+    // Angles found by geometric search against the bind rig (thumb tip lands
+    // ~0.33 units from the index/middle knuckle row, vs 2.5 for the old values).
+    // KNOWN LIMIT (verified 2026-09-06): sensei.glb hands are a Tripo scan
+    // with ~361 hand verts and NO individually-modelled fingers/thumb, so no
+    // thumb rotation can produce a wrapped-thumb look — at normal zoom the
+    // hands read as closed blobs either way. Upgrade the mesh for real fists.
     if (t1) {
       t1.quaternion.copy(restQuats.get(t1.name) ?? t1.quaternion);
-      t1.rotateX(0.35);
-      t1.rotateY(isLeft ? 0.52 : -0.52);
-      t1.rotateZ(isLeft ? -1.05 : 1.05);
+      t1.rotateY(isLeft ? 1.3 : -1.3);
     }
-    if (t2) { t2.quaternion.copy(restQuats.get(t2.name) ?? t2.quaternion); t2.rotateX(0.52); }
-    if (t3) { t3.quaternion.copy(restQuats.get(t3.name) ?? t3.quaternion); t3.rotateX(1.05); }
+    if (t2) { t2.quaternion.copy(restQuats.get(t2.name) ?? t2.quaternion); t2.rotateX(0.8); }
+    if (t3) { t3.quaternion.copy(restQuats.get(t3.name) ?? t3.quaternion); t3.rotateX(1.4); }
   });
 }
 
