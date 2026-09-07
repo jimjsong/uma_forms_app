@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <circle cx="50" cy="50" r="48" fill="#0f172a" stroke="#3b82f6" stroke-width="4"/>
+  <!-- Yin Yang / Taegeuk swirl -->
+  <path d="M 50 10 A 40 40 0 0 1 50 90 A 20 20 0 0 1 50 50 A 20 20 0 0 0 50 10 Z" fill="#ef4444"/>
+  <path d="M 50 90 A 40 40 0 0 1 50 10 A 20 20 0 0 1 50 50 A 20 20 0 0 0 50 90 Z" fill="#3b82f6"/>
+  <!-- Small center circles -->
+  <circle cx="50" cy="30" r="6" fill="#3b82f6"/>
+  <circle cx="50" cy="70" r="6" fill="#ef4444"/>
+</svg>
