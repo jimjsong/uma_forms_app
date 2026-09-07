@@ -44,13 +44,23 @@ Tracking execution against [IMPLEMENTATION_PLAN.md](file:///Users/jsong/projects
 
 ## Phase 1: Diagnostic Character Viewer
 
-**Status:** In Progress  
+**Status:** Completed (Gate Passed)  
+**Date:** 2026-09-07  
 **Goal:** Build `src/components/debug/CharacterAudit.tsx` to isolate model defects from pose, material, and camera defects.
 
-### Checklist
-- [ ] Add diagnostic route / entry accessible via URL param (`?mode=audit`) and dev UI toggle.
-- [ ] Rest-pose mode (clean skeleton prior to any animation mutations) and posed mode.
-- [ ] Material modes: Original Texture, Neutral Clay, Wireframe, and Skeleton view (cloning materials to avoid mutating cached GLTF assets).
-- [ ] Fixed camera presets (Front, Back, Left, Right, Top) + OrbitControls with functional free orbit (fixing `isTransitioningRef`).
-- [ ] Framed close-ups: Full body, upper body, hands, and feet.
-- [ ] Model integrity diagnostics: scale check, joint hierarchy validation, non-finite transform detection, triangle/vertex count summary.
+### Verification Log
+- [x] **Diagnostic Access**: Accessible via URL param `?mode=audit`, top header **Audit** button, and `Shift + D` shortcut.
+- [x] **Clean Rest vs Posed Modes**: Pristine bind pose cached before any animation rotations; 5 diagnostic poses for deformation evaluation.
+- [x] **Material Isolation**: Cloned materials via `SkeletonUtils` preventing shared cache mutation; original texture, neutral clay, and wireframe modes available.
+- [x] **Camera & Framing**: Front, Back, Left, Right, Top, Free Orbit presets; Full Body, Upper Body, Hands, and Feet close-ups.
+- [x] **Free Orbit Fix**: Repaired `isTransitioningRef` lockup in `CameraController.tsx`, restoring responsive mouse/touch orbit.
+- [x] **Diagnostics & Metrics**: Real-time inspection of meshes, triangles, vertices, bounding box height, joint count, finger rig validation, and finite transform integrity.
+- [x] **Baseline Report**: Documented in [docs/qa/character-baseline.md](file:///Users/jsong/projects/uma_forms_app/docs/qa/character-baseline.md).
+
+---
+
+## Phase 2: Character Repair-versus-Replacement Decision
+
+**Status:** Ready to Begin  
+**Goal:** Formulate repair-vs-replacement assessment on remote machine `192.168.1.175` without disturbing port 9876.
+

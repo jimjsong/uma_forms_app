@@ -26,18 +26,20 @@ export const CameraController = () => {
   const [floorX, floorZ] = currentStep ? currentStep.floorPosition : [0, 0];
   const targetLookAt = useRef(new THREE.Vector3(0, 0.95, 0));
   const targetCamPos = useRef(new THREE.Vector3(...PRESET_OFFSETS.front));
-  const isTransitioningRef = useRef(true);
+  const isTransitioningRef = useRef(false);
 
   useEffect(() => {
-    isTransitioningRef.current = true;
+    if (cameraPreset !== 'free') {
+      isTransitioningRef.current = true;
+    }
   }, [cameraPreset, currentStepIndex]);
 
   useFrame((_, delta) => {
     // Current avatar center in world coordinates
     const curTarget = new THREE.Vector3(floorX * 0.75, 0.95, floorZ * 0.75);
-    targetLookAt.current.lerp(curTarget, Math.min(1, delta * 4.0));
 
     if (cameraPreset !== 'free') {
+      targetLookAt.current.lerp(curTarget, Math.min(1, delta * 4.0));
       const [offX, offY, offZ] = PRESET_OFFSETS[cameraPreset];
       const wantedCam = new THREE.Vector3(
         targetLookAt.current.x + offX,
@@ -51,9 +53,14 @@ export const CameraController = () => {
         controlsRef.current.target.lerp(targetLookAt.current, Math.min(1, delta * 5.0));
         controlsRef.current.update();
       }
-    } else if (controlsRef.current) {
-      controlsRef.current.target.lerp(targetLookAt.current, Math.min(1, delta * 4.0));
-      controlsRef.current.update();
+
+      // Check convergence to release transition lock
+      if (
+        camera.position.distanceTo(targetCamPos.current) < 0.02 &&
+        controlsRef.current?.target.distanceTo(targetLookAt.current)! < 0.02
+      ) {
+        isTransitioningRef.current = false;
+      }
     }
   });
 
@@ -66,10 +73,12 @@ export const CameraController = () => {
       minDistance={1.2}
       maxDistance={7.5}
       onStart={() => {
-        if (!isTransitioningRef.current && cameraPreset !== 'free') {
+        isTransitioningRef.current = false;
+        if (cameraPreset !== 'free') {
           setCameraPreset('free');
         }
       }}
     />
   );
 };
+
