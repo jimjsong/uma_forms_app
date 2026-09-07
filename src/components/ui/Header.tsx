@@ -1,9 +1,15 @@
 import { useState, useEffect } from 'react';
-import { Download, HelpCircle, ChevronDown, Check, Activity } from 'lucide-react';
+import { Download, HelpCircle, ChevronDown, Check, Activity, Sliders } from 'lucide-react';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { FORMS_CATALOG } from '../../data/poomsaeData';
 
-export const Header = ({ onOpenAudit }: { onOpenAudit?: () => void }) => {
+export const Header = ({
+  onOpenAudit,
+  onOpenEditor,
+}: {
+  onOpenAudit?: () => void;
+  onOpenEditor?: () => void;
+}) => {
   const currentForm = usePlayerStore((s) => s.currentForm);
   const selectForm = usePlayerStore((s) => s.selectForm);
 
@@ -68,6 +74,18 @@ export const Header = ({ onOpenAudit }: { onOpenAudit?: () => void }) => {
 
         {/* Right: Actions */}
         <div className="flex items-center gap-2">
+          {/* Authoring Pose Editor Button */}
+          {onOpenEditor && (
+            <button
+              onClick={onOpenEditor}
+              title="3D Pose & Transition Authoring Editor (Shift+E)"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/40 text-amber-300 text-xs font-semibold transition-all"
+            >
+              <Sliders className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Editor</span>
+            </button>
+          )}
+
           {/* Diagnostic Audit Mode Button */}
           {onOpenAudit && (
             <button
