@@ -1,0 +1,396 @@
+import { describe, it, expect } from 'vitest';
+import * as THREE from 'three';
+import { PoseSolver } from './kinematics';
+import { applyStudentPose, KICK_PHASE, STANCE_GEOMETRY, type StudentPoseInput } from './studentPose';
+import { loadSenseiRig } from './testing/rigFixture';
+
+/**
+ * These tests pin the geometry of the poses, not their implementation: they ask
+ * the questions a student would ask — "which way is the foot pointing?", "is the
+ * punch on the centre line?", "is the foot on the mat?" — against the real rig.
+ */
+
+const ANKLE_HEIGHT = 0.097;
+
+function setup(rootYawDeg = 0) {
+  const rig = loadSenseiRig();
+  rig.root.rotation.y = THREE.MathUtils.degToRad(rootYawDeg);
+  const solver = new PoseSolver(rig.root);
+  return { rig, solver };
+}
+
+/** Projects a world point into the practitioner's own body frame. */
+function bodyFrame(solver: PoseSolver, point: THREE.Vector3) {
+  const hips = solver.worldPosition('Hips');
+  const right = solver.worldPosition('RightUpLeg');
+  const left = solver.worldPosition('LeftUpLeg');
+  const lateral = right.clone().sub(left).normalize(); // the practitioner's right
+  const forward = new THREE.Vector3(0, 1, 0).cross(lateral).normalize();
+  const delta = point.clone().sub(hips);
+  return {
+    forward: delta.dot(forward),
+    lateral: delta.dot(lateral),
+    height: point.y,
+  };
+}
+
+const POSE_DEFAULTS: StudentPoseInput = {
+  actionType: 'block',
+  blockHeight: 'low',
+  techniqueSide: 'left',
+  stanceKind: 'walking',
+  stanceLead: 'left',
+  progress: 1,
+};
+
+const pose = (overrides: Partial<StudentPoseInput> = {}) => ({ ...POSE_DEFAULTS, ...overrides });
+
+describe('student poses: stances stand on the floor, the right way round', () => {
+  it('puts the lead foot in front and the rear foot behind, both on the mat', () => {
+    const { solver } = setup();
+    applyStudentPose(solver, pose({ actionType: 'block', blockHeight: 'low', stanceLead: 'left' }));
+
+    const lead = bodyFrame(solver, solver.worldPosition('LeftFoot'));
+    const rear = bodyFrame(solver, solver.worldPosition('RightFoot'));
+
+    expect(lead.forward).toBeGreaterThan(0.15); // lead foot ahead of the hips
+    expect(rear.forward).toBeLessThan(-0.15); // rear foot behind
+    expect(lead.forward - rear.forward).toBeGreaterThan(0.4); // real stride, not a shuffle
+    expect(lead.height).toBeCloseTo(ANKLE_HEIGHT, 2); // planted, not floating
+    expect(rear.height).toBeCloseTo(ANKLE_HEIGHT, 2);
+  });
+
+  it('turns the rear foot out and leaves the lead foot facing forward', () => {
+    const { solver } = setup();
+    applyStudentPose(solver, pose({ stanceKind: 'walking', stanceLead: 'left' }));
+
+    const toeOut = (foot: 'Left' | 'Right') => {
+      const ankle = solver.worldPosition(`${foot}Foot`);
+      const toe = solver.worldPosition(`${foot}ToeBase`);
+      const direction = toe.clone().sub(ankle).normalize();
+      // Positive => toes point toward the practitioner's right (out, for the rear foot).
+      return bodyFrame(solver, ankle.clone().add(direction)).lateral - bodyFrame(solver, ankle).lateral;
+    };
+
+    expect(Math.abs(toeOut('Left'))).toBeLessThan(0.15); // lead foot points down the line
+    expect(toeOut('Right')).toBeGreaterThan(0.15); // rear (right) foot turned out (toward its own side)
+  });
+
+  it('sinks the pelvis in a front stance and keeps both feet planted', () => {
+    const { solver: walkingSolver } = setup();
+    applyStudentPose(walkingSolver, pose({ stanceKind: 'walking' }));
+
+    const { solver: frontSolver } = setup();
+    applyStudentPose(frontSolver, pose({ stanceKind: 'front', progress: 0 }));
+
+    const walkingHips = walkingSolver.worldPosition('Hips').y;
+    const frontHips = frontSolver.worldPosition('Hips').y;
+    expect(frontHips).toBeLessThan(walkingHips - 0.05);
+
+    const frontLead = bodyFrame(frontSolver, frontSolver.worldPosition('LeftFoot'));
+    const frontRear = bodyFrame(frontSolver, frontSolver.worldPosition('RightFoot'));
+    expect(frontLead.forward - frontRear.forward).toBeGreaterThan(0.6);
+    expect(frontLead.height).toBeCloseTo(ANKLE_HEIGHT, 2);
+    expect(frontRear.height).toBeCloseTo(ANKLE_HEIGHT, 2);
+  });
+
+  it('mirrors correctly when the lead foot changes sides', () => {
+    const { solver: leftSolver } = setup();
+    applyStudentPose(leftSolver, pose({ stanceLead: 'left', techniqueSide: 'left' }));
+    const { solver: rightSolver } = setup();
+    applyStudentPose(rightSolver, pose({ stanceLead: 'right', techniqueSide: 'right' }));
+
+    const leftLead = bodyFrame(leftSolver, leftSolver.worldPosition('LeftFoot'));
+    const rightLead = bodyFrame(rightSolver, rightSolver.worldPosition('RightFoot'));
+    expect(leftLead.forward).toBeCloseTo(rightLead.forward, 2);
+    expect(Math.abs(leftLead.lateral - -rightLead.lateral)).toBeLessThan(0.02);
+  });
+});
+
+describe('student poses: punches travel straight to the centre line', () => {
+  it('drives the fist forward on the centre line and never behind the shoulder', () => {
+    const { solver } = setup();
+    const samples = [0, 0.2, 0.4, 0.55, 0.75, 0.9, 1].map((p) => {
+      applyStudentPose(solver, pose({ actionType: 'punch', progress: p }));
+      return bodyFrame(solver, solver.worldPosition('LeftHand'));
+    });
+
+    // Monotonic forward travel (no winding backwards or swinging wide).
+    for (let i = 1; i < samples.length; i++) {
+      // Tolerance, not licence: setting the palm by twisting the hand leaves the
+      // fist where the IK put it, but the hand's own offset means a fraction of a
+      // millimetre of wobble is unavoidable. The intent is "no winding backwards".
+      expect(samples[i].forward).toBeGreaterThanOrEqual(samples[i - 1].forward - 0.01);
+    }
+    // Stays inside the shoulder line the whole way — a punch, not a hook.
+    samples.forEach((sample) => expect(Math.abs(sample.lateral)).toBeLessThan(0.26));
+    // Starts chambered at the hip and actually travels: an earlier version had
+    // the arm locked out from the first frame, so the fist never punched.
+    const start = samples[0];
+    expect(start.forward).toBeLessThan(0.1);
+    const end = samples[samples.length - 1];
+    expect(end.forward - start.forward).toBeGreaterThan(0.35);
+
+    // The elbow is bent in the chamber and locked only at the finish.
+    applyStudentPose(solver, pose({ actionType: 'punch', progress: 0 }));
+    const chamberReach = solver.length('LeftArm', 'LeftHand');
+    const fullReach = solver.length('LeftArm', 'LeftForeArm') + solver.length('LeftForeArm', 'LeftHand');
+    expect(chamberReach).toBeLessThan(fullReach * 0.9);
+    applyStudentPose(solver, pose({ actionType: 'punch', progress: 1 }));
+    expect(solver.length('LeftArm', 'LeftHand')).toBeGreaterThan(fullReach * 0.95);
+
+    // Ends extended, at solar-plexus height.
+    expect(end.forward).toBeGreaterThan(0.3); // arm length + shoulder drive
+    expect(end.height).toBeGreaterThan(1.1);
+    expect(end.height).toBeLessThan(1.4);
+  });
+
+  it('rolls the fist into the punch instead of flipping it and twisting back', () => {
+    const { solver } = setup();
+    // Reported symptom: the fist goes to the punch position inverted, then twists
+    // back. Track the palm normal in world space and read its signed rotation
+    // about the forearm each frame — a corkscrew turns one way, a flip reverses.
+    applyStudentPose(solver, pose({ actionType: 'punch', progress: 1 }));
+    // Whichever local axis of the forearm is the palm normal at the finish.
+    const palmAxis = new THREE.Vector3(0, 1, 0)
+      .applyQuaternion(
+        solver.worldQuaternion('LeftForeArm').clone().invert()
+      )
+      .normalize();
+
+    let previous: THREE.Vector3 | null = null;
+    const twists: number[] = [];
+    for (let p = 0; p <= 1.0001; p += 0.02) {
+      applyStudentPose(solver, pose({ actionType: 'punch', progress: p }));
+      const foreArm = solver
+        .worldPosition('LeftHand')
+        .sub(solver.worldPosition('LeftForeArm'))
+        .normalize();
+      const palm = palmAxis.clone().applyQuaternion(solver.worldQuaternion('LeftForeArm')).normalize();
+      if (previous) {
+        const signed = Math.atan2(
+          new THREE.Vector3().crossVectors(previous, palm).dot(foreArm),
+          THREE.MathUtils.clamp(previous.dot(palm), -1, 1)
+        );
+        twists.push(signed);
+      }
+      previous = palm;
+    }
+
+    // Once the corkscrew starts it must keep turning the same way.
+    const meaningful = twists.filter((t) => Math.abs(t) > 0.01);
+    expect(meaningful.length).toBeGreaterThan(8);
+    const forward = meaningful.filter((t) => t > 0).length;
+    const reversed = meaningful.filter((t) => t < 0).length;
+    expect(Math.min(forward, reversed)).toBe(0);
+    // And no single frame may snap the palm around: that is the visual flip.
+    expect(Math.max(...twists.map(Math.abs))).toBeLessThan(0.5);
+  });
+
+  it('pulls the reaction fist back to its own hip, not across the body', () => {
+    const { solver } = setup();
+    applyStudentPose(solver, pose({ actionType: 'punch', techniqueSide: 'left', progress: 1 }));
+    const reaction = bodyFrame(solver, solver.worldPosition('RightHand'));
+    expect(reaction.lateral).toBeGreaterThan(0.1); // still on the practitioner's own (right) side
+    expect(reaction.forward).toBeLessThan(0.15); // pulled back, not extended
+  });
+
+  it('reaches the same extension for either hand', () => {
+    const { solver: left } = setup();
+    applyStudentPose(left, pose({ actionType: 'punch', techniqueSide: 'left', progress: 1 }));
+    const { solver: right } = setup();
+    applyStudentPose(right, pose({ actionType: 'punch', techniqueSide: 'right', progress: 1 }));
+
+    const leftFist = bodyFrame(left, left.worldPosition('LeftHand'));
+    const rightFist = bodyFrame(right, right.worldPosition('RightHand'));
+    expect(leftFist.forward).toBeCloseTo(rightFist.forward, 1);
+    expect(Math.abs(leftFist.lateral - -rightFist.lateral)).toBeLessThan(0.02);
+  });
+});
+
+describe('student poses: the front kick goes forwards, not backwards', () => {
+  it('drives the kicking foot forward past the hips at chest height', () => {
+    const { solver } = setup();
+    const kick = (p: number) => {
+      applyStudentPose(
+        solver,
+        pose({ actionType: 'kick', techniqueSide: 'right', stanceLead: 'right', progress: p })
+      );
+      return {
+        ankle: bodyFrame(solver, solver.worldPosition('RightFoot')),
+        knee: bodyFrame(solver, solver.worldPosition('RightLeg')),
+        toe: bodyFrame(solver, solver.worldPosition('RightToeBase')),
+      };
+    };
+
+    // Chamber: knee lifts in front of the hips and higher than the ankle.
+    const chamber = kick(0.3);
+    expect(chamber.knee.forward).toBeGreaterThan(0.1);
+    expect(chamber.knee.height).toBeGreaterThan(chamber.ankle.height + 0.1);
+
+    // Snap: the foot is out in front of the body, at middle height, toes leading.
+    const impact = kick(KICK_PHASE.chamberEnd + (KICK_PHASE.impactEnd - KICK_PHASE.chamberEnd) * 0.75);
+    expect(impact.ankle.forward).toBeGreaterThan(0.35);
+    expect(impact.ankle.height).toBeGreaterThan(0.75);
+    // The scanned foot's toe joint sits ~0.086 m below its ankle in the bind pose
+    // (that is the foot's natural line, not an error), so a toe level with or
+    // slightly below the ankle is a foot presenting the ball; only a foot hanging
+    // well below the ankle would be pointing at the floor.
+    expect(impact.toe.height).toBeGreaterThan(impact.ankle.height - 0.11);
+    expect(impact.toe.forward).toBeGreaterThan(impact.ankle.forward);
+    expect(impact.ankle.lateral).toBeGreaterThan(-0.05);
+    expect(impact.ankle.lateral).toBeLessThan(0.2);
+
+    // Re-chamber and planted finish back on the stance mark.
+    const finish = kick(1);
+    expect(finish.ankle.height).toBeCloseTo(ANKLE_HEIGHT, 2);
+    expect(finish.ankle.forward).toBeGreaterThan(0.15);
+  });
+
+  it('never lets the kicking leg behind the body during the kick', () => {
+    const { solver } = setup();
+    for (const p of [0.25, KICK_PHASE.chamberEnd, 0.5, KICK_PHASE.impactEnd, 0.7]) {
+      applyStudentPose(
+        solver,
+        pose({ actionType: 'kick', techniqueSide: 'right', stanceLead: 'right', progress: p })
+      );
+      const ankle = bodyFrame(solver, solver.worldPosition('RightFoot'));
+      const knee = bodyFrame(solver, solver.worldPosition('RightLeg'));
+      expect(knee.forward).toBeGreaterThan(0);
+      expect(ankle.height).toBeGreaterThan(0.5); // airborne through the kick
+    }
+  });
+
+  it('keeps the support foot planted and reaches chest height at the snap', () => {
+    const { solver } = setup();
+    let peak = 0;
+    for (let p = 0; p <= 1.0001; p += 0.02) {
+      applyStudentPose(
+        solver,
+        pose({ actionType: 'kick', techniqueSide: 'right', stanceLead: 'right', progress: p })
+      );
+      const support = bodyFrame(solver, solver.worldPosition('LeftFoot'));
+      expect(support.height).toBeCloseTo(ANKLE_HEIGHT, 2); // never leaves the mat
+      expect(support.forward).toBeLessThan(0); // support stays behind the kicking foot
+      peak = Math.max(peak, solver.worldPosition('RightFoot').y);
+    }
+    expect(peak).toBeGreaterThan(0.85); // a middle-level kick, not a low flick
+  });
+
+  it('finishes the kick step with the follow-up punch (차기 후 지르기)', () => {
+    const { solver } = setup();
+    applyStudentPose(
+      solver,
+      pose({ actionType: 'kick', techniqueSide: 'right', stanceLead: 'right', progress: 1 })
+    );
+    // A kick-step punch keeps the upright kick stance, so it gets less hip
+    // rotation than a standing reverse punch: reached by arm extension, not by
+    // shoulder drive.
+    const fist = bodyFrame(solver, solver.worldPosition('RightHand'));
+    expect(fist.forward).toBeGreaterThan(0.27);
+    expect(fist.height).toBeGreaterThan(1.05);
+    expect(fist.height).toBeLessThan(1.4);
+  });
+});
+
+describe('student poses: blocks finish where the textbook says', () => {
+  it('finishes the low block below the belt with a straightened arm', () => {
+    const { solver } = setup();
+    applyStudentPose(solver, pose({ actionType: 'block', blockHeight: 'low', progress: 1 }));
+    const fist = bodyFrame(solver, solver.worldPosition('LeftHand'));
+    // The belt line is the Spine joint (the waist), not the pelvis centre.
+    const belt = solver.worldPosition('Spine').y;
+    const full = solver.length('LeftArm', 'LeftForeArm') + solver.length('LeftForeArm', 'LeftHand');
+
+    // "The blocking arm's elbow should be straightened so that the fist finishes
+    // below the belt, in front of the lead knee."
+    expect(fist.height).toBeLessThan(belt + 0.03);
+    // The reference wants the elbow straightened *and* the fist below the belt;
+    // this rig's arm is too short (0.44 m) to satisfy both, and the balance the
+    // Kukkiwon frame actually shows is a slight natural bend, so hold ~90% of
+    // full extension rather than a locked elbow.
+    expect(solver.length('LeftArm', 'LeftHand')).toBeGreaterThan(full * 0.87);
+    expect(fist.forward).toBeGreaterThan(0.05); // out in front, not tucked in
+    expect(Math.abs(fist.lateral)).toBeLessThan(0.22); // in front of the body, not out to the side
+
+    // The reaction hand finishes up on the rib cage and OUTSIDE the body. It used
+    // to be tested at the waist behind the hip, which is not reachable on this
+    // rig: the arm is 0.44 m, so the fist can only cross the body by passing
+    // through the abdomen (the constraint sweep in physicalConstraints catches
+    // exactly that).
+    const support = bodyFrame(solver, solver.worldPosition('RightHand'));
+    expect(support.height).toBeGreaterThan(belt + 0.08); // up on the ribs
+    expect(support.height).toBeLessThan(belt + 0.35);
+    expect(Math.abs(support.lateral)).toBeGreaterThan(0.17); // held out at the side
+  });
+
+  it('raises the high block above the head', () => {
+    const { solver } = setup();
+    applyStudentPose(solver, pose({ actionType: 'block', blockHeight: 'high', progress: 1 }));
+    const fist = bodyFrame(solver, solver.worldPosition('LeftHand'));
+    const head = bodyFrame(solver, solver.worldPosition('Head'));
+    expect(fist.height).toBeGreaterThan(head.height + 0.05);
+    expect(Math.abs(fist.lateral)).toBeLessThan(0.2);
+  });
+
+  it('finishes the inner block across the centre line', () => {
+    const { solver } = setup();
+    applyStudentPose(
+      solver,
+      pose({ actionType: 'block', blockHeight: 'middle', techniqueSide: 'right', progress: 1 })
+    );
+    // A kick-step punch keeps the upright kick stance, so it gets less hip
+    // rotation than a standing reverse punch: reached by arm extension, not by
+    // shoulder drive.
+    const fist = bodyFrame(solver, solver.worldPosition('RightHand'));
+    expect(fist.lateral).toBeGreaterThan(-0.08); // right fist has crossed toward the left
+    expect(fist.height).toBeGreaterThan(1.1); // chest/shoulder height
+  });
+});
+
+describe('student poses: bodily integrity across every configuration', () => {
+  it('keeps every foot on or above the mat and every pose finite', () => {
+    const { solver } = setup();
+    const stances: Array<'walking' | 'front' | 'parallel'> = ['walking', 'front', 'parallel'];
+    const actions: Array<'block' | 'punch' | 'kick'> = ['block', 'punch', 'kick'];
+    const progress = [0, 0.15, 0.3, 0.5, 0.65, 0.8, 1];
+
+    for (const stanceKind of stances) {
+      for (const actionType of actions) {
+        for (const side of ['left', 'right'] as const) {
+          for (const p of progress) {
+            applyStudentPose(
+              solver,
+              pose({ stanceKind, actionType, techniqueSide: side, stanceLead: side, progress: p })
+            );
+            for (const bone of ['LeftFoot', 'RightFoot', 'LeftHand', 'RightHand', 'Hips', 'Head']) {
+              const position = solver.worldPosition(bone);
+              expect(Number.isFinite(position.x + position.y + position.z)).toBe(true);
+              expect(position.y).toBeGreaterThan(-0.02); // nothing sinks through the floor
+            }
+          }
+        }
+      }
+    }
+  });
+
+  it('places the whole pose correctly when the practitioner faces a new heading', () => {
+    const { solver } = setup(-90);
+    applyStudentPose(
+      solver,
+      pose({ actionType: 'kick', techniqueSide: 'right', stanceLead: 'right', progress: KICK_PHASE.impactEnd })
+    );
+
+    // Facing -X now, so "forward" is -X in world space.
+    const ankle = solver.worldPosition('RightFoot');
+    const hips = solver.worldPosition('Hips');
+    expect(hips.x - ankle.x).toBeGreaterThan(0.35);
+    expect(ankle.y).toBeGreaterThan(0.8);
+  });
+
+  it('uses the documented stance depths', () => {
+    expect(STANCE_GEOMETRY.walking.leadZ - STANCE_GEOMETRY.walking.rearZ).toBeGreaterThan(0.45);
+    expect(STANCE_GEOMETRY.front.leadZ - STANCE_GEOMETRY.front.rearZ).toBeGreaterThan(0.65);
+    expect(STANCE_GEOMETRY.front.pelvisDrop).toBeGreaterThan(STANCE_GEOMETRY.walking.pelvisDrop);
+  });
+});

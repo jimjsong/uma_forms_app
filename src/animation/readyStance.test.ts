@@ -1,0 +1,121 @@
+import { describe, it, expect } from 'vitest';
+import * as THREE from 'three';
+import { PoseSolver } from './kinematics';
+import { applyStudentPose } from './studentPose';
+import { studentPoseInputForStep } from './stepPose';
+import { loadSenseiRig } from './testing/rigFixture';
+import { FORMS_CATALOG } from '../data/poomsaeData';
+
+/**
+ * The form opens in jumbi (기본준비): a parallel ready stance. These are the
+ * things a student sees wrong first, so they are asserted against the rig's own
+ * proportions rather than eyeballed numbers.
+ */
+describe('ready stance (jumbi)', () => {
+  const rig = loadSenseiRig();
+  const solver = new PoseSolver(rig.root);
+  const steps = FORMS_CATALOG[0].steps;
+  const readyStep = steps[0];
+
+  const angleAt = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3) => {
+    const v1 = a.clone().sub(b).normalize();
+    const v2 = c.clone().sub(b).normalize();
+    return (Math.acos(THREE.MathUtils.clamp(v1.dot(v2), -1, 1)) * 180) / Math.PI;
+  };
+
+  const measure = () => {
+    rig.root.position.set(0, 0, 0);
+    rig.root.rotation.set(0, 0, 0);
+    rig.root.updateMatrixWorld(true);
+    solver.resetToRest();
+    applyStudentPose(solver, studentPoseInputForStep(readyStep, 0));
+    rig.root.updateMatrixWorld(true);
+    const p = (n: string) => solver.worldPosition(n, new THREE.Vector3());
+    return {
+      lFoot: p('LeftFoot'), rFoot: p('RightFoot'),
+      lArm: p('LeftArm'), rArm: p('RightArm'),
+      lHand: p('LeftHand'), rHand: p('RightHand'),
+      lFore: p('LeftForeArm'), rFore: p('RightForeArm'),
+      lUpLeg: p('LeftUpLeg'), lLeg: p('LeftLeg'),
+      rUpLeg: p('RightUpLeg'), rLeg: p('RightLeg'),
+      hips: p('Hips'),
+    };
+  };
+
+  it('is the stance the form opens in', () => {
+    expect(readyStep.stanceType).toBe('ready');
+    expect(readyStep.actionType).toBe('ready');
+    expect(readyStep.bodyRotationY).toBe(0);
+    expect(readyStep.floorPosition).toEqual([0, 0]);
+  });
+
+  it('stands with the feet a shoulder-width apart and parallel', () => {
+    const m = measure();
+    const shoulderSpan = Math.abs(m.lArm.x - m.rArm.x);
+    const footSpan = Math.abs(m.lFoot.x - m.rFoot.x);
+    expect(Math.abs(footSpan - shoulderSpan)).toBeLessThan(0.03);
+    // parallel: neither foot is fore/aft of the other
+    expect(Math.abs(m.lFoot.z - m.rFoot.z)).toBeLessThan(0.01);
+    // and the feet are level on the mat
+    expect(Math.abs(m.lFoot.y - m.rFoot.y)).toBeLessThan(0.005);
+  });
+
+  it('keeps the legs straight (no crouch)', () => {
+    const m = measure();
+    for (const [up, knee, ankle] of [
+      [m.lUpLeg, m.lLeg, m.lFoot],
+      [m.rUpLeg, m.rLeg, m.rFoot],
+    ] as const) {
+      // 169 deg is this rig's straight leg: the IK solves to 0.995 of full
+      // reach, exactly as the bind pose does.
+      expect(angleAt(up, knee, ankle)).toBeGreaterThan(165);
+    }
+    // pelvis at its standing height, not a sunk stance
+    expect(m.hips.y).toBeGreaterThan(0.83);
+  });
+
+  it('holds the fists down in front of the belt with lightly bent elbows', () => {
+    const m = measure();
+    const armLength = solver.length('LeftArm', 'LeftHand');
+    for (const [arm, fore, hand] of [
+      [m.lArm, m.lFore, m.lHand],
+      [m.rArm, m.rFore, m.rHand],
+    ] as const) {
+      const elbow = angleAt(arm, fore, hand);
+      // slightly bent: not locked out (180) and not a hard fold
+      expect(elbow).toBeGreaterThan(148);
+      expect(elbow).toBeLessThan(172);
+      // the fist hangs below the shoulder by most of the arm, near full reach
+      expect(arm.y - hand.y).toBeGreaterThan(0.28);
+      expect(arm.distanceTo(hand) / armLength).toBeGreaterThan(0.93);
+      // in front of the body, below chest height, inside the shoulder line
+      expect(hand.z).toBeGreaterThan(0.10);
+      expect(hand.y).toBeLessThan(1.15);
+      expect(Math.abs(hand.x)).toBeLessThan(Math.abs(arm.x));
+    }
+    // symmetric
+    expect(Math.abs(m.lHand.y - m.rHand.y)).toBeLessThan(0.005);
+    expect(Math.abs(m.lHand.z - m.rHand.z)).toBeLessThan(0.005);
+  });
+
+  it('holds the ready stance for the whole step (it is a position, not a move)', () => {
+    const a = measure();
+    applyStudentPose(solver, studentPoseInputForStep(readyStep, 1));
+    rig.root.updateMatrixWorld(true);
+    const handEnd = solver.worldPosition('LeftHand', new THREE.Vector3());
+    expect(handEnd.distanceTo(a.lHand)).toBeLessThan(0.01);
+  });
+
+  it('hands over to movement 1 with the body facing the front and on the start mark', () => {
+    // Movement 1 (the first technique after jumbi) still opens its own step.
+    const first = steps[1];
+    expect(first.actionType).toBe('block');
+    // A forward stance, with the lead leg swept out another block and the knee
+    // over the lead foot — see stanceOverride on step 1.
+    expect(first.stanceType).toBe('front');
+    expect(first.stanceOverride?.leadZ).toBeGreaterThan(0.3);
+    // Feet parallel: the toe-out is mirrored per side, so "parallel" means the
+    // two values have opposite signs.
+    expect(first.stanceOverride?.leadToeOutDeg).toBe(-(first.stanceOverride?.rearToeOutDeg ?? 0));
+  });
+});

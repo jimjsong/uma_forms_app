@@ -4,6 +4,26 @@ export type BeltColor = 'white' | 'yellow' | 'green' | 'blue' | 'red' | 'black';
 
 export type TargetArea = 'low' | 'middle' | 'high';
 
+/**
+ * Per-step override of the shared stance geometry (see STANCES in
+ * `animation/studentPose.ts`). Used when one movement of the form holds a stance
+ * a little differently from the others that share its kind — a separate stance
+ * kind would duplicate every field that is the same.
+ */
+export interface StanceOverride {
+  /** Ankle positions in body coordinates for the lead and rear foot. */
+  leadZ?: number;
+  rearZ?: number;
+  leadX?: number;
+  rearX?: number;
+  /** How far the pelvis sinks, in metres. */
+  pelvisDrop?: number;
+  leadToeOutDeg?: number;
+  rearToeOutDeg?: number;
+  /** Shoulder line rotation into the technique (half-facing stance). */
+  torsoYawDeg?: number;
+}
+
 export interface PoomsaeStep {
   stepNumber: number;
   koreanTitle: string;
@@ -26,6 +46,8 @@ export interface PoomsaeStep {
   floorPosition: [number, number]; // [x, z] coordinates relative to starting mark
   bodyRotationY: number; // in radians or degrees
   stanceType: 'walking' | 'front' | 'back' | 'tiger' | 'ready' | 'charyeot';
+  /** Optional tweak of this step's stance geometry, merged over the shared kind. */
+  stanceOverride?: StanceOverride;
   actionType: 'block' | 'punch' | 'kick' | 'strike' | 'ready';
 }
 

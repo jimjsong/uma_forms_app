@@ -1,8 +1,23 @@
-import { Canvas } from '@react-three/fiber';
+import { Canvas, useThree } from '@react-three/fiber';
 import { ContactShadows } from '@react-three/drei';
+import { useEffect } from 'react';
 import { CameraController } from './CameraController';
 import { FloorMat } from './FloorMat';
 import { MartialArtist } from './MartialArtist';
+
+/**
+ * Dev-only bridge: exposes the live scene graph as `window.__umaScene` so rig pose
+ * bugs can be measured with exact world-space joint positions in the console,
+ * instead of being eyeballed from renders. Compiled out of production builds.
+ */
+const RigDebugBridge = () => {
+  const scene = useThree((s) => s.scene);
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    (window as unknown as { __umaScene?: unknown }).__umaScene = scene;
+  }, [scene]);
+  return null;
+};
 
 export const Scene = () => {
   return (
@@ -41,6 +56,9 @@ export const Scene = () => {
 
         {/* Camera Controller & Orbit Limits */}
         <CameraController />
+
+        {/* Dev-only rig inspection bridge */}
+        <RigDebugBridge />
 
         {/* Dojang Mat & Footprint Vectors */}
         <FloorMat />

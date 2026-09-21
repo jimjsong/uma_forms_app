@@ -7,26 +7,75 @@ export const TAEGEUK_IL_JANG: Poomsae = {
   meaning: 'Keon (건 / ☰) represents Heaven and Light. It is the beginning of creation and the foundation of all forms.',
   beltLevel: 'Yellow Stripe (8th Geup)',
   trigram: '☰',
-  totalSteps: 18,
+  totalSteps: 19,
   steps: [
     {
-      stepNumber: 1,
-      koreanTitle: '왼 앞서기 아래막기',
-      englishTitle: 'Left Walking Stance, Low Block',
-      stanceKorean: '왼 앞서기 (Wen Ap-seogi)',
-      stanceEnglish: 'Left Walking Stance',
+      stepNumber: 0,
+      koreanTitle: '기본준비',
+      englishTitle: 'Ready Stance (Jumbi)',
+      stanceKorean: '나란히 서기 (Naranhi Seogi)',
+      stanceEnglish: 'Parallel Ready Stance',
       weightDistribution: { frontPercent: 50, rearPercent: 50 },
+      techniqueKorean: '기본준비 (Jumbi)',
+      techniqueEnglish: 'Ready Stance',
+      targetArea: 'middle',
+      chamberCue: 'Stand facing the front, feet shoulder-width apart, legs straight, weight even on both feet.',
+      executionCue: 'Fists point down in front of the belt, elbows slightly bent. Settle, breathe, and hold this position until the first movement begins.',
+      kiahp: false,
+      startTime: 0.0,
+      endTime: 1.2,
+      floorPosition: [0, 0],
+      bodyRotationY: 0,
+      stanceType: 'ready',
+      actionType: 'ready'
+    },
+    {
+      stepNumber: 1,
+      koreanTitle: '왼 앞굽이 아래막기',
+      englishTitle: 'Left Forward Stance, Low Block',
+      stanceKorean: '왼 앞굽이 서기 (Wen Ap-kubi Seogi)',
+      stanceEnglish: 'Left Forward Stance',
+      weightDistribution: { frontPercent: 70, rearPercent: 30 },
       techniqueKorean: '아래막기 (Arae-makgi)',
       techniqueEnglish: 'Low Block',
       targetArea: 'low',
-      chamberCue: 'Cross left fist to opposite (right) shoulder with knuckles facing out, right fist at left hip.',
-      executionCue: 'Turn 90° left into walking stance, sweep left forearm downward stopping 2 fists above knee.',
+      chamberCue: 'Turn head left first. Left fist chambers close to the right ear with knuckles facing out, right fist crosses in front of the hips.',
+      executionCue: 'Left leg sweeps out into a forward stance with the ball of the foot skimming the mat, left knee over the left foot, right foot pivots on its ball in place. Sweep the left forearm down to stop 2 fists above the knee.',
       kiahp: false,
       startTime: 0.0,
       endTime: 2.2,
-      floorPosition: [-1.0, 0],
-      bodyRotationY: -90,
-      stanceType: 'walking',
+      // Mark places the pelvis so the pivoting right foot never leaves its spot:
+      // the rear ankle at world (0.171, -0.160) + the stance's rear offset.
+      floorPosition: [0.368, -0.213],
+      bodyRotationY: 90,
+      stanceType: 'front',
+      // Forward stance (앞굽이 서기), tuned for this movement: long enough that the
+      // left leg reaches about a block further out, pelvis dropped 0.167 m so the
+      // thigh puts the knee directly over the ankle.
+      // Feet parallel: the toe-out is mirrored per side, so the rear foot needs
+      // the opposite sign to point the same way as the lead foot (both +15° of
+      // body yaw makes the left foot turn left and the right foot turn right,
+      // which fanned them 30° apart).
+      stanceOverride: {
+        // leadZ 0.34 with the pelvis 0.203 m down is the deepest set-up that still
+        // puts the thigh (0.377 m) over the ankle; rearZ 0.505 is exactly what the
+        // rear leg (0.703 m) reaches with the hip at 0.586 — a straight rear leg.
+        // Lead foot half a mat block (0.155 m) out to the practitioner's left of
+        // the original 0.12 m mark, giving 0.275. Half a block is also what the
+        // geometry allows here: the knee can sit over the foot only while the
+        // hip-to-ankle horizontal span stays within the 0.377 m thigh, and a full
+        // block out (0.43 m) pushed that span to 0.47 m and swung the knee 0.151 m
+        // off the foot no matter where the pelvis went.
+        leadX: 0.275,
+        leadZ: 0.34,
+        rearZ: -0.505,
+        pelvisDrop: 0.231,
+        // Heels kicked out: both feet turned out 25°, mirrored per side so they
+        // stay parallel with each other.
+        leadToeOutDeg: 25,
+        rearToeOutDeg: -25,
+        torsoYawDeg: 0
+      },
       actionType: 'block'
     },
     {
@@ -44,8 +93,8 @@ export const TAEGEUK_IL_JANG: Poomsae = {
       kiahp: false,
       startTime: 2.2,
       endTime: 4.2,
-      floorPosition: [-1.0, 1.0],
-      bodyRotationY: -90,
+      floorPosition: [2, 0],
+      bodyRotationY: 90,
       stanceType: 'walking',
       actionType: 'punch'
     },
@@ -64,8 +113,8 @@ export const TAEGEUK_IL_JANG: Poomsae = {
       kiahp: false,
       startTime: 4.2,
       endTime: 6.4,
-      floorPosition: [1.0, 0],
-      bodyRotationY: 90,
+      floorPosition: [1, 0],
+      bodyRotationY: -90,
       stanceType: 'walking',
       actionType: 'block'
     },
@@ -84,8 +133,8 @@ export const TAEGEUK_IL_JANG: Poomsae = {
       kiahp: false,
       startTime: 6.4,
       endTime: 8.4,
-      floorPosition: [1.0, 1.0],
-      bodyRotationY: 90,
+      floorPosition: [0, 0],
+      bodyRotationY: -90,
       stanceType: 'walking',
       actionType: 'punch'
     },
@@ -104,7 +153,7 @@ export const TAEGEUK_IL_JANG: Poomsae = {
       kiahp: false,
       startTime: 8.4,
       endTime: 10.6,
-      floorPosition: [0, 0],
+      floorPosition: [0, 1],
       bodyRotationY: 0,
       stanceType: 'front',
       actionType: 'block'
@@ -124,7 +173,7 @@ export const TAEGEUK_IL_JANG: Poomsae = {
       kiahp: false,
       startTime: 10.6,
       endTime: 12.6,
-      floorPosition: [0, 0],
+      floorPosition: [0, 1],
       bodyRotationY: 0,
       stanceType: 'front',
       actionType: 'punch'
@@ -144,8 +193,8 @@ export const TAEGEUK_IL_JANG: Poomsae = {
       kiahp: false,
       startTime: 12.6,
       endTime: 14.8,
-      floorPosition: [1.0, 0],
-      bodyRotationY: 90,
+      floorPosition: [-1, 1],
+      bodyRotationY: -90,
       stanceType: 'walking',
       actionType: 'block'
     },
@@ -164,8 +213,8 @@ export const TAEGEUK_IL_JANG: Poomsae = {
       kiahp: false,
       startTime: 14.8,
       endTime: 16.8,
-      floorPosition: [1.0, 1.0],
-      bodyRotationY: 90,
+      floorPosition: [-2, 1],
+      bodyRotationY: -90,
       stanceType: 'walking',
       actionType: 'punch'
     },
@@ -184,8 +233,8 @@ export const TAEGEUK_IL_JANG: Poomsae = {
       kiahp: false,
       startTime: 16.8,
       endTime: 19.0,
-      floorPosition: [-1.0, 0],
-      bodyRotationY: -90,
+      floorPosition: [-1, 1],
+      bodyRotationY: 90,
       stanceType: 'walking',
       actionType: 'block'
     },
@@ -204,8 +253,8 @@ export const TAEGEUK_IL_JANG: Poomsae = {
       kiahp: false,
       startTime: 19.0,
       endTime: 21.0,
-      floorPosition: [-1.0, 1.0],
-      bodyRotationY: -90,
+      floorPosition: [0, 1],
+      bodyRotationY: 90,
       stanceType: 'walking',
       actionType: 'punch'
     },
@@ -224,7 +273,7 @@ export const TAEGEUK_IL_JANG: Poomsae = {
       kiahp: false,
       startTime: 21.0,
       endTime: 23.2,
-      floorPosition: [0, 0],
+      floorPosition: [0, 2],
       bodyRotationY: 0,
       stanceType: 'front',
       actionType: 'block'
@@ -244,7 +293,7 @@ export const TAEGEUK_IL_JANG: Poomsae = {
       kiahp: false,
       startTime: 23.2,
       endTime: 25.2,
-      floorPosition: [0, 0],
+      floorPosition: [0, 2],
       bodyRotationY: 0,
       stanceType: 'front',
       actionType: 'punch'
@@ -264,8 +313,8 @@ export const TAEGEUK_IL_JANG: Poomsae = {
       kiahp: false,
       startTime: 25.2,
       endTime: 27.4,
-      floorPosition: [-1.0, 0],
-      bodyRotationY: -90,
+      floorPosition: [1, 2],
+      bodyRotationY: 90,
       stanceType: 'walking',
       actionType: 'block'
     },
@@ -284,8 +333,8 @@ export const TAEGEUK_IL_JANG: Poomsae = {
       kiahp: false,
       startTime: 27.4,
       endTime: 30.0,
-      floorPosition: [-1.0, 1.0],
-      bodyRotationY: -90,
+      floorPosition: [2, 2],
+      bodyRotationY: 90,
       stanceType: 'walking',
       actionType: 'kick'
     },
@@ -304,8 +353,8 @@ export const TAEGEUK_IL_JANG: Poomsae = {
       kiahp: false,
       startTime: 30.0,
       endTime: 32.2,
-      floorPosition: [1.0, 0],
-      bodyRotationY: 90,
+      floorPosition: [1, 2],
+      bodyRotationY: -90,
       stanceType: 'walking',
       actionType: 'block'
     },
@@ -324,8 +373,8 @@ export const TAEGEUK_IL_JANG: Poomsae = {
       kiahp: false,
       startTime: 32.2,
       endTime: 34.8,
-      floorPosition: [1.0, 1.0],
-      bodyRotationY: 90,
+      floorPosition: [0, 2],
+      bodyRotationY: -90,
       stanceType: 'walking',
       actionType: 'kick'
     },
@@ -340,11 +389,11 @@ export const TAEGEUK_IL_JANG: Poomsae = {
       techniqueEnglish: 'Low Block',
       targetArea: 'low',
       chamberCue: 'Cross left fist to right ear.',
-      executionCue: 'Turn 90° left returning down center line, step into deep left forward stance, execute low block.',
+      executionCue: 'Turn 90° right returning down center line, step into deep left forward stance, execute low block.',
       kiahp: false,
       startTime: 34.8,
       endTime: 37.0,
-      floorPosition: [0, 1.0],
+      floorPosition: [0, 1],
       bodyRotationY: 180,
       stanceType: 'front',
       actionType: 'block'
@@ -364,7 +413,7 @@ export const TAEGEUK_IL_JANG: Poomsae = {
       kiahp: true,
       startTime: 37.0,
       endTime: 40.0,
-      floorPosition: [0, 2.0],
+      floorPosition: [0, 0],
       bodyRotationY: 180,
       stanceType: 'front',
       actionType: 'punch'
