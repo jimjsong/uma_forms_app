@@ -1,26 +1,26 @@
 ── progress 0.25
-  lead ankle world (0.616, 0.097, -0.590)  toe (0.821, 0.009, -0.686)
+  lead ankle world (0.616, 0.097, -0.435)  toe (0.821, 0.009, -0.531)
   rear ankle world (-0.229, 0.097, 0.000)  toe (-0.021, 0.008, -0.096)
-  lead knee world (0.553, 0.355, -0.400)
-  >> knee-over-foot: knee is 0.200 m OFF the ankle (BAD)
+  lead knee world (0.583, 0.421, -0.417)
+  >> knee-over-foot: knee is 0.038 m ABOVE the ankle (OK)
   >> feet parallel: toe directions differ by 0.5° (parallel, OK)
-  stance depth: 0.590 m front-to-back, 0.845 m across
-  >> knee bend: 143.2° (interior)
+  stance depth: 0.435 m front-to-back, 0.845 m across
+  >> knee bend: 118.1° (interior)
   side foot height: lead 0.097 m, rear 0.097 m, toe tips 0.009 / 0.008
-  chamber: left fist (0.365, 1.136, -0.057) vs right ear (0.140, 1.283, -0.160) -> 0.288 m from the ear, head 1.283
-  reaction: right fist (0.403, 0.820, -0.008) neck-height -0.364 m, below the ribs
+  chamber: left fist (0.233, 1.331, -0.613) vs right ear (0.140, 1.283, -0.160) -> 0.465 m from the ear, head 1.283
+  reaction: right fist (0.230, 1.045, -0.359) neck-height -0.138 m, below the ribs
   >> reaction hand clearance from the body: OUTSIDE the mesh
 
 ── progress 1
-  lead ankle world (0.616, 0.097, -0.590)  toe (0.821, 0.009, -0.686)
+  lead ankle world (0.616, 0.097, -0.435)  toe (0.821, 0.009, -0.531)
   rear ankle world (-0.229, 0.097, 0.000)  toe (-0.021, 0.008, -0.096)
-  lead knee world (0.553, 0.355, -0.400)
-  >> knee-over-foot: knee is 0.200 m OFF the ankle (BAD)
+  lead knee world (0.583, 0.421, -0.417)
+  >> knee-over-foot: knee is 0.038 m ABOVE the ankle (OK)
   >> feet parallel: toe directions differ by 0.5° (parallel, OK)
-  stance depth: 0.590 m front-to-back, 0.845 m across
-  >> knee bend: 143.2° (interior)
+  stance depth: 0.435 m front-to-back, 0.845 m across
+  >> knee bend: 118.1° (interior)
   side foot height: lead 0.097 m, rear 0.097 m, toe tips 0.009 / 0.008
-  chamber: left fist (0.488, 0.822, -0.247) vs right ear (0.140, 1.283, -0.160) -> 0.585 m from the ear, head 1.283
-  reaction: right fist (0.306, 0.939, 0.060) neck-height -0.245 m, below the ribs
+  chamber: left fist (-0.069, 0.940, -0.566) vs right ear (0.140, 1.283, -0.160) -> 0.571 m from the ear, head 1.283
+  reaction: right fist (0.304, 1.104, -0.353) neck-height -0.080 m, UP ON THE RIBS
   >> reaction hand clearance from the body: OUTSIDE the mesh
 

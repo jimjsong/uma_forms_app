@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import type { PoseSolver } from './kinematics';
+import type { StanceOverride } from '../types';
+import { bodyVolume, bodyPenetration, projectOutOfBody, type Capsule } from './bodyVolume';
 
 /**
  * Authoritative body poses for the student view.
@@ -30,27 +32,133 @@ export interface StudentPoseInput {
   stanceLead: TechniqueSide | 'neutral';
   /** 0 → chamber, 1 → technique complete. */
   progress: number;
+  /** Per-step stance geometry (a forward stance for the low block, say). */
+  stanceOverride?: StanceOverride;
+  /** Present while a step boundary is being crossed. */
+  entry?: TransitionEntry;
+}
+
+/** How one foot travels into the next stance. */
+export type FootTravel = 'step' | 'sweep' | 'pivot';
+
+/** The arm targets a step holds at a given progress, for blending across a boundary. */
+export interface ArmTargets {
+  technique: ArmTarget;
+  off: ArmTarget;
+}
+
+/**
+ * What the pose needs to know about the step it is coming from.
+ *
+ * The boundary between two steps is the one place a step-based player cannot
+ * derive everything from the current step: the avatar has to travel from where
+ * the last technique *actually left it* — its feet, its pelvis, its arms — into
+ * the new stance.
+ */
+export interface TransitionEntry {
+  /** Ankle positions the previous step finished with, in world space. */
+  prevAnkleWorld: { left: THREE.Vector3; right: THREE.Vector3 };
+  prevPelvisDrop: number;
+  prevTorsoYawDeg: number;
+  prevArms: ArmTargets;
+  /** Progress at which the entry blend is complete. */
+  window: number;
+  /** How each foot gets there: a lifted step, a sweep, or a pivot in place. */
+  footTravel?: { left: FootTravel; right: FootTravel };
+  /** Signed heading change for this boundary, in degrees (head leads it). */
+  facingDeltaDeg?: number;
+  /**
+   * The transform the step *ends* at. Foot destinations are resolved against it
+   * so a pivoting foot holds its spot while the body turns.
+   */
+  targetRoot?: THREE.Matrix4;
 }
 
 const UP = new THREE.Vector3(0, 1, 0);
 
-/**
- * Knee/elbow pole. A hinge can only bend one way, and this direction stays
- * stable through the whole kick: th⟪HERMES-CONTEXT-COMPRESSION: 252 of 452 chars omitted here by Hermes's context compressor. This is NOT part of the original tool call and must never be reproduced in new output — always write full, untruncated content.⟫
-/**
- * Knee/elbow pole. A hinge can only bend one way, and this direction stays
- * stable through the whole kick: the knee bulges forward while the thigh hangs,
- * sags below the line when the leg is extended, and never becomes parallel to
- * the leg (which would flip the knee inside out mid-snap).
- */
-const LEG_POLE = new THREE.Vector3(0, -0.36, 0.93).normalize();
-
-/** Floor contact height of the ankle joint in the bind pose. */
 const ANKLE_HEIGHT = 0.097;
 /** Ankle → toe joint offset in the bind pose (a flat foot). */
 const FLAT_FOOT_OFFSET = new THREE.Vector3(0, -0.086, 0.151);
 /** Distance from the ankle joint to the toe joint. */
 const FOOT_LENGTH = FLAT_FOOT_OFFSET.length();
+
+/** Where the front snap kick's phases fall, in step progress. */
+export const KICK_PHASE = { chamberEnd: 0.4, impactEnd: 0.62 };
+
+/**
+ * Knee pole for a leg that is off the mat: forward and slightly down, stable
+ * through the whole kick. A "closest point to the ankle" search flips sides
+ * mid-snap and jumped the knee 0.475 m in a single frame.
+ */
+const AIRBORNE_LEG_POLE = new THREE.Vector3(0, -0.36, 0.93).normalize();
+
+/**
+ * Shoulder → wrist reach, measured on this rig: humerus 0.181 + forearm 0.259.
+ * A human of the same height has ~0.56 m, so this rig's arms are ~40% short in
+ * the upper arm — which makes far-hip chambers and cross-body low blocks
+ * geometrically impossible and must be respected when authoring targets.
+ */
+const ARM_LENGTH_M = 0.44;
+
+/**
+ * The direction a planted knee should bulge, chosen to put the knee over the foot.
+ *
+ * First choice: the knee directly above the ankle, at the height the thigh's
+ * length allows, with the pole aimed from the hip→ankle axis at it — this is what
+ * makes a forward stance's front knee sit over the front foot.
+ *
+ * That point only exists while the hip-to-ankle horizontal span stays within the
+ * thigh's length. A wide stance breaks it: a lead foot 0.43 m out and 0.34 m
+ * forward is 0.47 m horizontally from the hip, against a 0.377 m thigh, so the
+ * knee physically cannot be over the foot. The search below then returns the
+ * closest the knee can get, instead of a fixed "forward" pole that swings it
+ * 0.200 m away.
+ */
+function plantedKneePole(
+  hip: THREE.Vector3,
+  ankle: THREE.Vector3,
+  thigh: number,
+  worldForward: THREE.Vector3
+): THREE.Vector3 {
+  const axis = new THREE.Vector3().subVectors(ankle, hip);
+  const axisLengthSq = axis.lengthSq();
+  if (axisLengthSq < 1e-9) return worldForward.clone();
+  const axisDir = axis.clone().normalize();
+  const shin = 0.326;
+  const along = (thigh * thigh - shin * shin + axisLengthSq) / (2 * Math.sqrt(axisLengthSq));
+  const bulgeSq = thigh * thigh - along * along;
+  if (bulgeSq <= 1e-8) return new THREE.Vector3().crossVectors(axisDir, worldForward).normalize();
+  const bulge = Math.sqrt(bulgeSq);
+  const center = hip.clone().addScaledVector(axisDir, along);
+
+  // Two vectors spanning the plane the knee can swing through.
+  const u = new THREE.Vector3(0, 1, 0).cross(axisDir);
+  if (u.lengthSq() < 1e-6) u.set(1, 0, 0).cross(axisDir);
+  u.normalize();
+  const v = new THREE.Vector3().crossVectors(axisDir, u).normalize();
+
+  let best: THREE.Vector3 | null = null;
+  let bestDistance = Infinity;
+  const candidate = new THREE.Vector3();
+  const offset = new THREE.Vector3();
+  for (let i = 0; i < 24; i++) {
+    const angle = (i / 24) * Math.PI * 2;
+    candidate
+      .copy(center)
+      .addScaledVector(u, bulge * Math.cos(angle))
+      .addScaledVector(v, bulge * Math.sin(angle));
+    // How far the knee ends up from the ankle in the ground plane.
+    offset.set(candidate.x - ankle.x, 0, candidate.z - ankle.z);
+    const distance = offset.lengthSq();
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = candidate.clone();
+    }
+  }
+  if (!best) return worldForward.clone();
+  const pole = new THREE.Vector3().subVectors(best, center);
+  return pole.lengthSq() > 1e-8 ? pole.normalize() : worldForward.clone();
+}
 
 interface StanceGeometry {
   /** Ankle positions in body coordinates for the lead and rear foot. */
@@ -76,8 +184,10 @@ const STANCES: Record<StanceKind, StanceGeometry> = {
   parallel: {
     leadZ: 0,
     rearZ: 0,
-    leadX: 0.165,
-    rearX: 0.165,
+    // Shoulder width follows *this* rig: its shoulder joints measure 0.459 m
+    // apart, so half of that is where the ankles go — not an assumed 0.35 m.
+    leadX: 0.23,
+    rearX: 0.23,
     pelvisDrop: 0,
     leadToeOutDeg: 5,
     rearToeOutDeg: 5,
@@ -111,13 +221,23 @@ type Vec3 = [number, number, number];
 interface ArmTarget {
   /** Wrist position in body coordinates. */
   wrist: Vec3;
+  /**
+   * Alternative to `wrist` for strikes: extend from the *live* shoulder along a
+   * direction for a length. The torso's own rotation then carries the strike,
+   * and lock-out is guaranteed. Use with `length: 0` for a chamber.
+   */
+  reach?: { direction: Vec3; length: number };
   /** Direction the elbow bulges. */
   pole: Vec3;
   /** The direction the back of the hand faces. */
   rollUp: Vec3;
 }
 
+/** Side token → the prefix the rig's bone names use ('left' → 'Left'). */
+const boneSide = (side: TechniqueSide) => (side === 'left' ? 'Left' : 'Right');
+
 const sideSign = (side: TechniqueSide) => (side === 'left' ? 1 : -1);
+const vectorToVec3 = (v: THREE.Vector3): Vec3 => [v.x, v.y, v.z];
 const otherSide = (side: TechniqueSide): TechniqueSide => (side === 'left' ? 'right' : 'left');
 
 // ── easing ───────────────────────────────────────────────────────────────────
@@ -141,10 +261,62 @@ const lerp3 = (a: Vec3, b: Vec3, t: number): Vec3 => [
   a[2] + (b[2] - a[2]) * t,
 ];
 
+/**
+ * Blend two directions along the short arc.
+ *
+ * "Palm up" and "palm down" are antipodal, so a linear blend passes through the
+ * zero vector and the hand snaps through a garbage orientation — measured as
+ * 177° and 180° single-frame rotations on the low block and the punch. Rotating
+ * one onto the other keeps the intermediate direction real; exactly antipodal
+ * inputs have no plane to rotate in, so they swing through a perpendicular axis.
+ */
+const slerpDir = (a: Vec3, b: Vec3, t: number): Vec3 => {
+  const va = new THREE.Vector3(a[0], a[1], a[2]).normalize();
+  const vb = new THREE.Vector3(b[0], b[1], b[2]).normalize();
+  const dot = THREE.MathUtils.clamp(va.dot(vb), -1, 1);
+  if (dot > 0.9995) return [va.x, va.y, va.z];
+  if (dot < -0.9995) {
+    const axis = new THREE.Vector3(1, 0, 0).cross(va);
+    if (axis.lengthSq() < 1e-6) axis.set(0, 1, 0).cross(va);
+    const swung = va.clone().applyAxisAngle(axis.normalize(), Math.PI * t);
+    return [swung.x, swung.y, swung.z];
+  }
+  const angle = Math.acos(dot);
+  const out = va
+    .clone()
+    .multiplyScalar(Math.sin((1 - t) * angle) / Math.sin(angle))
+    .addScaledVector(vb, Math.sin(t * angle) / Math.sin(angle));
+  return [out.x, out.y, out.z];
+};
+
+/**
+ * Blend two arm targets along an arc that stays clear of the torso.
+ *
+ * A straight line from an ear-height chamber to a low finish passes through the
+ * chest, and the body-volume projection then shoved the fist aside mid-blend —
+ * measured as a 0.21 m hand jump at 78% of a low block. Bowing the path forward
+ * keeps the fist in front of the body the whole way, which is the path the
+ * technique actually travels.
+ */
+const sweepArm = (a: ArmTarget, b: ArmTarget, t: number): ArmTarget => {
+  const straight = lerpArm(a, b, t);
+  const bow = 0.16 * Math.sin(Math.PI * clamp01(t));
+  const forward = new THREE.Vector3(0, 0, 1);
+  return {
+    ...straight,
+    wrist: [
+      straight.wrist[0] + forward.x * bow,
+      straight.wrist[1] + forward.y * bow,
+      straight.wrist[2] + forward.z * bow,
+    ],
+  };
+};
+
 const lerpArm = (a: ArmTarget, b: ArmTarget, t: number): ArmTarget => ({
   wrist: lerp3(a.wrist, b.wrist, t),
-  pole: lerp3(a.pole, b.pole, t),
-  rollUp: lerp3(a.rollUp, b.rollUp, t),
+  pole: slerpDir(a.pole, b.pole, t),
+  rollUp: slerpDir(a.rollUp, b.rollUp, t),
+  reach: a.reach ?? b.reach,
 });
 
 // ── arm target tables ────────────────────────────────────────────────────────
@@ -179,33 +351,93 @@ function pullIn(side: TechniqueSide): ArmTarget {
  */
 function punchFinish(side: TechniqueSide): ArmTarget {
   const s = sideSign(side);
-  const shoulder = new THREE.Vector3(0.23 * s, 1.347, -0.075);
-  const direction = new THREE.Vector3(-0.3 * s, -0.16, 1).normalize();
-  const wrist = shoulder.clone().addScaledVector(direction, 0.425);
+  const direction = new THREE.Vector3(-0.2 * s, -0.1, 1).normalize();
   return {
-    wrist: [wrist.x, wrist.y, wrist.z],
+    // Kept for reference/`armTargetsAt` consumers; resolved from the live
+    // shoulder at solve time so the torso's rotation carries the punch.
+    wrist: [0.11 * s, 1.283, 0.345],
     pole: [0.6 * s, -0.75, -0.2],
     rollUp: [0, 1, 0], // palm down
+    reach: { direction: [direction.x, direction.y, direction.z], length: 0.4356 },
   };
 }
 
-/** Arae makgi (아래막기): fist crosses the opposite shoulder, then sweeps down. */
+/** Arae makgi (아래막기): fist crosses to the opposite ear, then sweeps down. */
 function lowBlockChamber(side: TechniqueSide): ArmTarget {
   const s = sideSign(side);
   return {
-    wrist: [-0.06 * s, 1.4, 0.12],
+    // Up beside the opposite ear, elbow folded ~110°, the fist crossing the
+    // centre line — the chamber a coach describes as "past your ear".
+    wrist: [-0.17 * s, 1.4, 0.1],
     pole: [0.35 * s, -0.2, 0.9],
     rollUp: [0, -1, 0],
   };
 }
 
+/**
+ * Arae makgi finish: aimed so the fist travels as far across the centre line and
+ * as far forward as a 0.44 m arm can while staying outside the trunk.
+ *
+ * Swept on the reach sphere: at fist height 0.95 m the closest legal point is
+ * 0.202 m short of the line, at 1.00 m it is 0.144 m, at 1.05 m it is 0.086 m —
+ * and every point that actually reaches the line is *behind* the trunk. So the
+ * fist stops 0.086 m short, in front, at the belt: the limit of an arm whose
+ * shoulder sits 0.23 m out. Crossing properly, below the belt, needs ~0.52 m.
+ */
 function lowBlockFinish(side: TechniqueSide): ArmTarget {
   const s = sideSign(side);
   return {
-    // Just in front of the centre line, two fists above the lead knee.
-    wrist: [0.15 * s, 1.02, 0.19],
+    // In front of the centre line and below the belt — two fists above the lead
+    // knee. Swept on the reach sphere, this is also the closest a 0.44 m arm can
+    // get to the centre line while the fist stays outside the trunk: 0.144 m
+    // short at belt height, and every point that does reach the line sits
+    // *behind* the body. Crossing properly needs ~0.52 m of arm.
+    wrist: [0.185 * s, 0.94, 0.13],
     pole: [0.35 * s, -0.8, -0.45],
     rollUp: [0, 1, 0], // knuckles down, palm facing the floor
+  };
+}
+
+/**
+ * The low block's reaction hand: chambered *in front of* the hips, swung toward
+ * the centre line. A far-hip chamber (0.55 m from the shoulder) is beyond this
+ * rig's 0.44 m arm, and clamping it made the forearm fold through the abdomen —
+ * which is exactly what a person cannot do.
+ */
+function crossHip(side: TechniqueSide): ArmTarget {
+  const s = sideSign(side);
+  return {
+    wrist: [0.11 * s, 1.0, 0.12],
+    pole: [0.5 * s, -0.45, -0.35],
+    rollUp: [0, -1, 0],
+  };
+}
+
+/** Where the low block's reaction fist settles: mid-rib height, outside the mesh. */
+function ribGuard(side: TechniqueSide): ArmTarget {
+  const s = sideSign(side);
+  return {
+    wrist: [0.22 * s, 1.1, 0.05],
+    pole: [0.85 * s, -0.5, 0.05],
+    rollUp: [0, 1, 0],
+  };
+}
+
+/**
+ * Jumbi (준비): fists a hand's width in front of the abdomen, straight down the
+ * front of the body like a punch with the elbows slightly bent.
+ *
+ * The elbow angle falls out of the reach: this wrist is 0.98 of the arm away from
+ * the shoulder, which puts the elbow at ~158° — "slightly bent" on a rig whose
+ * arms are 0.44 m long. Picking a tucked wrist point instead would fold the
+ * forearm through the belly.
+ */
+function readyArm(side: TechniqueSide): ArmTarget {
+  const s = sideSign(side);
+  return {
+    wrist: [0.17 * s, 1.01, 0.19],
+    pole: [0.55 * s, -0.6, 0.25],
+    rollUp: [0, -1, 0],
   };
 }
 
@@ -213,7 +445,7 @@ function lowBlockFinish(side: TechniqueSide): ArmTarget {
 function highBlockChamber(side: TechniqueSide): ArmTarget {
   const s = sideSign(side);
   return {
-    wrist: [0.06 * s, 1.1, 0.02],
+    wrist: [0.12 * s, 1.14, 0.12],
     pole: [0.5 * s, -0.7, -0.5],
     rollUp: [0, -1, 0],
   };
@@ -327,9 +559,10 @@ export function kickFootTarget(p: number, side: TechniqueSide, stance: StanceGeo
 
   let phase: LegReach;
   if (p < 0.2) phase = mix(rest, chamber, smoothstep(p / 0.2));
-  else if (p < 0.4) phase = chamber;
-  else if (p < 0.62) phase = mix(chamber, impact, smoothstep((p - 0.4) / 0.22));
-  else if (p < 0.78) phase = mix(impact, chamber, smoothstep((p - 0.62) / 0.16));
+  else if (p < KICK_PHASE.chamberEnd) phase = chamber;
+  else if (p < KICK_PHASE.impactEnd)
+    phase = mix(chamber, impact, smoothstep((p - KICK_PHASE.chamberEnd) / (KICK_PHASE.impactEnd - KICK_PHASE.chamberEnd)));
+  else if (p < 0.78) phase = mix(impact, chamber, smoothstep((p - KICK_PHASE.impactEnd) / (0.78 - KICK_PHASE.impactEnd)));
   else phase = mix(chamber, rest, smoothstep((p - 0.78) / 0.22));
 
   const hip = new THREE.Vector3(ANKLE_REST_X * s, hipY, 0);
@@ -343,14 +576,55 @@ export const KICK_PUNCH_START = 0.86;
 
 // ── pose assembly ────────────────────────────────────────────────────────────
 
+/** Stance geometry for a step, honouring a per-step override. */
+function stanceFor(input: StudentPoseInput): StanceGeometry {
+  const base = STANCES[input.stanceKind];
+  return input.stanceOverride ? { ...base, ...input.stanceOverride } : base;
+}
+
+/**
+ * Shoulder-line rotation into the technique, in degrees, as applied to the pose.
+ *
+ * Shared with `finishStanceState` so a boundary blends from the number the pose
+ * actually held rather than a hard-coded guess (a fixed yaw snapped the torso
+ * ~23° at every step change).
+ */
+function torsoYawFor(input: StudentPoseInput, p: number, s: number): number {
+  const stance = stanceFor(input);
+  // Hip rotation *into* the punch: the punching shoulder travels forward, which
+  // is also what carries the fist past the centre line (a positive world-Y yaw
+  // drives the other shoulder forward, so the side sign is negated here).
+  if (input.actionType === 'punch') return -s * (10 + 21 * powerCurve(p, 0.55));
+  if (input.actionType === 'kick') return 6 * s;
+  return stance.torsoYawDeg * s;
+}
+
+/**
+ * The pose a step finishes in, read from the same formulas `applyStudentPose`
+ * uses. Used to snapshot the previous step when a boundary is crossed.
+ */
+export function finishStanceState(
+  input: StudentPoseInput,
+  progress = 1
+): { pelvisDrop: number; torsoYawDeg: number } {
+  const stance = stanceFor(input);
+  const s = sideSign(input.techniqueSide);
+  return {
+    pelvisDrop: stance.pelvisDrop + (input.actionType === 'kick' ? 0.02 : 0),
+    torsoYawDeg: torsoYawFor(input, clamp01(progress), s),
+  };
+}
+
 export function applyStudentPose(solver: PoseSolver, input: StudentPoseInput): void {
   const p = clamp01(input.progress);
   const side = input.techniqueSide;
-  const s = sideSign(side);
-  const stance = STANCES[input.stanceKind];
+  const stance = stanceFor(input);
   const lead = input.stanceLead === 'neutral' ? side : input.stanceLead;
   const rear = otherSide(lead);
   const isKick = input.actionType === 'kick';
+  const entry = input.entry;
+  // 1 → the step's own stance; 0 → still where the previous step left the body.
+  const u = entry ? smoothstep(clamp01(p / entry.window)) : 1;
 
   solver.resetToRest();
 
@@ -365,13 +639,20 @@ export function applyStudentPose(solver: PoseSolver, input: StudentPoseInput): v
       : direction.clone();
     return v.normalize().transformDirection(rootMatrix);
   };
+  /** The transform the current step ends at: foot marks are resolved against it. */
+  const destinationMatrix = entry?.targetRoot ?? rootMatrix;
+  const rotateIntoDestination = (offset: THREE.Vector3): THREE.Vector3 =>
+    offset.clone().applyMatrix4(new THREE.Matrix4().extractRotation(destinationMatrix));
+  const FORWARD = dirToWorld([0, 0, 1]);
 
   // ── 1. Pelvis and torso ───────────────────────────────────────────────────
-  solver.translate('Hips', new THREE.Vector3(0, -(stance.pelvisDrop + (isKick ? 0.02 : 0)), 0));
+  const finish = finishStanceState(input, p);
+  const pelvisDrop = entry ? entry.prevPelvisDrop + (finish.pelvisDrop - entry.prevPelvisDrop) * u : finish.pelvisDrop;
+  const torsoYawDeg = entry
+    ? entry.prevTorsoYawDeg + (finish.torsoYawDeg - entry.prevTorsoYawDeg) * u
+    : finish.torsoYawDeg;
 
-  let torsoYawDeg = stance.torsoYawDeg * s;
-  if (input.actionType === 'punch') torsoYawDeg = s * (10 + 21 * powerCurve(p, 0.55));
-  if (isKick) torsoYawDeg = 6 * s;
+  solver.translate('Hips', new THREE.Vector3(0, -pelvisDrop, 0));
   if (torsoYawDeg !== 0) {
     solver.rotateAboutWorldAxis('Hips', UP, THREE.MathUtils.degToRad(torsoYawDeg * 0.35));
     solver.rotateAboutWorldAxis('Spine1', UP, THREE.MathUtils.degToRad(torsoYawDeg * 0.65));
@@ -382,30 +663,57 @@ export function applyStudentPose(solver: PoseSolver, input: StudentPoseInput): v
   }
 
   // ── 2. Legs ───────────────────────────────────────────────────────────────
-  const plantFoot = (footSide: TechniqueSide, x: number, z: number, toeOutDeg: number) => {
+  /**
+   * Plant one foot, travelling from where the previous step left it.
+   *
+   * A sweep or a pivot keeps the ball on the mat — a turn out of jumbi drags the
+   * lead foot out with its ball skimming and rotates the other where it stands —
+   * so only a real travelling step gets an arc. The destination is resolved
+   * against the step's final transform, otherwise a pivoting foot skids with the
+   * turning body (measured 0.133 m before this).
+   */
+  const plantFoot = (footSide: TechniqueSide, x: number, z: number, toeOutDeg: number, destination?: THREE.Vector3, planted = true) => {
     const sign = sideSign(footSide);
-    const ankle = toWorld([x * sign, ANKLE_HEIGHT, z]);
+    const rest = new THREE.Vector3(x * sign, ANKLE_HEIGHT, z);
+    let ankle = destination ? destination.clone() : rotateIntoDestination(rest).add(toWorld([0, 0, 0]));
+    if (entry && u < 1) {
+      const travel = entry.footTravel?.[footSide] ?? 'step';
+      const from = entry.prevAnkleWorld[footSide];
+      const blended = from.clone().lerp(ankle, u);
+      if (travel === 'step') blended.y += 0.25 * Math.sin(Math.PI * u);
+      ankle = blended;
+    }
     const toeOffset = FLAT_FOOT_OFFSET.clone().applyAxisAngle(
       UP,
       THREE.MathUtils.degToRad(toeOutDeg) * (footSide === 'left' ? 1 : -1)
     );
-    const toe = toWorld(new THREE.Vector3(x * sign, ANKLE_HEIGHT, z).add(toeOffset));
-    solver.solveTwoBoneIK(`${footSide}UpLeg`, `${footSide}Leg`, `${footSide}Foot`, ankle, FORWARD, {
-      maxReachFactor: 0.995,
-    });
-    solver.aimChildAt(`${footSide}Foot`, toe);
+    const toe = ankle.clone().add(rotateIntoDestination(toeOffset));
+    const hip = solver.worldPosition(`${boneSide(footSide)}UpLeg`, new THREE.Vector3());
+    solver.solveTwoBoneIK(
+      `${boneSide(footSide)}UpLeg`,
+      `${boneSide(footSide)}Leg`,
+      `${boneSide(footSide)}Foot`,
+      ankle,
+      planted
+        ? plantedKneePole(hip, ankle, solver.length(`${boneSide(footSide)}UpLeg`, `${boneSide(footSide)}Leg`), FORWARD)
+        : AIRBORNE_LEG_POLE.clone().projectOnPlane(
+            new THREE.Vector3().subVectors(ankle, hip).normalize()
+          ).normalize(),
+      { maxReachFactor: 0.995 }
+    );
+    solver.aimChildAt(`${boneSide(footSide)}Foot`, toe);
+    solver.alignRoll(`${boneSide(footSide)}Foot`, UP);
   };
 
   if (isKick) {
+    // The kicking leg always tracks the live technique target, so the entry path
+    // equals the pure path once the window closes.
     const foot = kickFootTarget(p, side, stance);
-    const ankleWorld = toWorld(foot.ankle);
-    solver.solveTwoBoneIK(`${side}UpLeg`, `${side}Leg`, `${side}Foot`, ankleWorld, FORWARD, {
-      maxReachFactor: 0.995,
-    });
-    solver.aimChildAt(
-      `${side}Foot`,
-      ankleWorld.clone().addScaledVector(dirToWorld(foot.toe), FOOT_LENGTH)
-    );
+    const live = toWorld(foot.ankle);
+    plantFoot(side, stance.leadX, stance.leadZ, stance.leadToeOutDeg, live, false);
+    const kicking = solver.worldPosition(`${boneSide(side)}Foot`, new THREE.Vector3());
+    solver.aimChildAt(`${boneSide(side)}Foot`, kicking.clone().addScaledVector(dirToWorld(foot.toe), FOOT_LENGTH));
+    solver.alignRoll(`${boneSide(side)}Foot`, UP);
     // The support foot keeps its mark on the mat for the whole kick.
     plantFoot(rear, stance.rearX, stance.rearZ, stance.rearToeOutDeg);
   } else {
@@ -414,12 +722,70 @@ export function applyStudentPose(solver: PoseSolver, input: StudentPoseInput): v
   }
 
   // ── 3. Arms ───────────────────────────────────────────────────────────────
-  applyArms(solver, input, p, toWorld, dirToWorld);
+  applyArms(solver, input, p, toWorld, dirToWorld, bodyVolume(solver), u);
 
-  // ── 4. Keep the gaze on the opponent rather than locked to the torso ──────
+  // ── 4. Gaze ───────────────────────────────────────────────────────────────
+  // The head leads a turn: it carries the boundary's heading change on a fast
+  // ramp (finished by 40% of the window) and closes back to the body's own
+  // rotation by the time the window shuts.
+  if (entry?.facingDeltaDeg && Math.abs(entry.facingDeltaDeg) > 0.01) {
+    const lead = entry.facingDeltaDeg * (smoothstep(clamp01(p / (entry.window * 0.4))) - u);
+    if (Math.abs(lead) > 0.01) solver.rotateAboutWorldAxis('Neck', UP, THREE.MathUtils.degToRad(lead));
+  }
   if (torsoYawDeg !== 0) {
     solver.rotateAboutWorldAxis('Neck', UP, THREE.MathUtils.degToRad(-torsoYawDeg * 0.5));
   }
+}
+
+/**
+ * The arm targets a step holds at a given progress.
+ *
+ * The pose uses these; so does a step-boundary snapshot (`prevArms`), and so does
+ * the entry blend — which is why the boundary maths can blend into the *live*
+ * technique instead of into a static stance. Blending into a static mark while
+ * the pure path tracks a technique target is discontinuous exactly where the
+ * window closes (a kicking foot snapped 0.83 m in one frame that way).
+ */
+export function armTargetsAt(input: StudentPoseInput, progress: number): ArmTargets {
+  const p = clamp01(progress);
+  const side = input.techniqueSide;
+  const offSide = otherSide(side);
+
+  if (input.actionType === 'punch') {
+    const mix = powerCurve(p, 0.55);
+    return {
+      technique: lerpArm(hipChamber(side), punchFinish(side), mix),
+      // The reaction fist pulls back to the hip as the punch lands.
+      off: lerpArm(pullIn(offSide), hipChamber(offSide), powerCurve(p, 0.35, 0.15)),
+    };
+  }
+
+  if (input.actionType === 'block') {
+    const { chamber, finish } = blockTargets(input.blockHeight ?? 'low', side);
+    const mix = powerCurve(p, 0.5, 0.3);
+    return {
+      technique: sweepArm(chamber, finish, mix),
+      // A low block's other hand travels too — in front of the hips, then onto
+      // the ribs. The other blocks just hold a hip chamber.
+      off:
+        (input.blockHeight ?? 'low') === 'low'
+          ? lerpArm(crossHip(offSide), ribGuard(offSide), mix)
+          : hipChamber(offSide),
+    };
+  }
+
+  if (input.actionType === 'kick') {
+    // Guard is held through the kick; the landed step finishes with a punch.
+    const punchMix =
+      p <= KICK_PUNCH_START ? 0 : powerCurve((p - KICK_PUNCH_START) / (1 - KICK_PUNCH_START), 0.5);
+    return {
+      technique: lerpArm(guardArm(side), punchFinish(side), punchMix),
+      off: lerpArm(guardArm(offSide), hipChamber(offSide), punchMix),
+    };
+  }
+
+  // 'ready' and anything else: both fists hanging in front of the abdomen.
+  return { technique: readyArm(side), off: readyArm(offSide) };
 }
 
 function applyArms(
@@ -427,58 +793,115 @@ function applyArms(
   input: StudentPoseInput,
   p: number,
   toWorld: (point: Vec3 | THREE.Vector3) => THREE.Vector3,
-  dirToWorld: (direction: Vec3 | THREE.Vector3) => THREE.Vector3
+  dirToWorld: (direction: Vec3 | THREE.Vector3) => THREE.Vector3,
+  volume: Capsule[],
+  u: number
 ): void {
-  const side = input.techniqueSide;
-  const offSide = otherSide(side);
-
-  const place = (armSide: TechniqueSide, target: ArmTarget) => {
-    solver.solveTwoBoneIK(
-      `${armSide}Arm`,
-      `${armSide}ForeArm`,
-      `${armSide}Hand`,
-      toWorld(target.wrist),
-      dirToWorld(target.pole),
-      { maxReachFactor: 0.99 }
-    );
-    solver.alignRoll(`${armSide}ForeArm`, dirToWorld(target.rollUp));
+  /**
+   * Solve one arm, with the body treated as solid.
+   *
+   * Three enforcements, in this order, because they interact: push the wrist out
+   * of the trunk, clamp it to the arm's real reach (a projection makes a target
+   * *further* away, and an over-reach then folds the forearm straight back
+   * through the torso), and re-pick the elbow pole if the authored one drives the
+   * elbow inside the body.
+   */
+  /** Where a target puts the wrist, in world space (resolving any reach). */
+  const wristFor = (armSide: TechniqueSide, target: ArmTarget): THREE.Vector3 => {
+    if (!target.reach) return toWorld(target.wrist);
+    const shoulder = solver.worldPosition(`${boneSide(armSide)}Arm`, new THREE.Vector3());
+    return shoulder.addScaledVector(dirToWorld(target.reach.direction), target.reach.length);
   };
 
-  if (input.actionType === 'punch') {
-    const mix = powerCurve(p, 0.55);
-    place(side, lerpArm(hipChamber(side), punchFinish(side), mix));
-    // The reaction fist pulls back to the hip as the punch lands.
-    place(offSide, lerpArm(pullIn(offSide), hipChamber(offSide), powerCurve(p, 0.35, 0.15)));
-    return;
-  }
+  const place = (armSide: TechniqueSide, from: ArmTarget, to: ArmTarget, blend: number) => {
+    const shoulder = solver.worldPosition(`${boneSide(armSide)}Arm`, new THREE.Vector3());
+    const upper = `${boneSide(armSide)}Arm`;
+    const lower = `${boneSide(armSide)}ForeArm`;
+    // Resolve *both* ends before mixing. Blending the target structs directly
+    // would carry one end's `reach` into the other's pose (a locked-out arm
+    // surviving the whole blend), and the entry path would not converge on the
+    // pure path as the window closes.
+    const target: ArmTarget = {
+      wrist: lerp3(
+        vectorToVec3(wristFor(armSide, from)),
+        vectorToVec3(wristFor(armSide, to)),
+        blend
+      ),
+      pole: slerpDir(from.pole, to.pole, blend),
+      rollUp: slerpDir(from.rollUp, to.rollUp, blend),
+    };
+    let wrist = toWorld(target.wrist);
 
-  if (input.actionType === 'block') {
-    const { chamber, finish } = blockTargets(input.blockHeight ?? 'low', side);
-    place(side, lerpArm(chamber, finish, powerCurve(p, 0.5, 0.3)));
-    place(offSide, hipChamber(offSide));
-    return;
-  }
+    const projected = projectOutOfBody(wrist, volume);
+    if (projected.distanceToSquared(wrist) > 1e-10) {
+      const delta = projected.clone().sub(shoulder);
+      const reach = Math.min(solver.length(upper, lower), ARM_LENGTH_M) * 0.99;
+      wrist = shoulder.clone().addScaledVector(delta.normalize(), Math.min(reach, delta.length()));
+    }
 
-  if (input.actionType === 'kick') {
-    // Guard is held through the kick; the landed step finishes with a punch.
-    const punchMix =
-      p <= KICK_PUNCH_START ? 0 : powerCurve((p - KICK_PUNCH_START) / (1 - KICK_PUNCH_START), 0.5);
-    place(side, lerpArm(guardArm(side), punchFinish(side), punchMix));
-    place(offSide, lerpArm(guardArm(offSide), hipChamber(offSide), punchMix));
-    return;
-  }
+    const solveWith = (poleDir: THREE.Vector3) => {
+      solver.solveTwoBoneIK(upper, lower, `${boneSide(armSide)}Hand`, wrist, poleDir, { maxReachFactor: 0.99 });
+      return solver.worldPosition(lower, new THREE.Vector3());
+    };
 
-  // 'ready' and any other category: fists in front of the abdomen.
-  place(side, {
-    wrist: [0.12 * sideSign(side), 1.12, 0.24],
-    pole: [0.6 * sideSign(side), -0.5, 0.3],
-    rollUp: [0, -1, 0],
-  });
-  place(offSide, {
-    wrist: [0.12 * sideSign(offSide), 1.12, 0.24],
-    pole: [0.6 * sideSign(offSide), -0.5, 0.3],
-    rollUp: [0, -1, 0],
-  });
+    let pole = dirToWorld(target.pole);
+    const elbow = solveWith(pole);
+    const penetration = bodyPenetration(elbow, volume);
+    if (penetration > 0) {
+      // The authored pole drives the elbow into the ribs. Push the pole away from
+      // the nearest piece of trunk, scaled by the penetration, so the correction
+      // fades in continuously — a discrete ±90° re-pick moved the hand 0.135 m in
+      // one frame and 0.29 m across a step boundary.
+      const outward = new THREE.Vector3();
+      let nearest = volume[0];
+      let distance = Infinity;
+      for (const capsule of volume) {
+        const axis = new THREE.Vector3().subVectors(capsule.b, capsule.a);
+        const lengthSq = axis.lengthSq();
+        const s0 = lengthSq > 1e-12
+          ? THREE.MathUtils.clamp(new THREE.Vector3().subVectors(elbow, capsule.a).dot(axis) / lengthSq, 0, 1)
+          : 0;
+        const onAxis = capsule.a.clone().addScaledVector(axis, s0);
+        const gap = elbow.distanceTo(onAxis);
+        if (gap - capsule.radius < distance) {
+          distance = gap - capsule.radius;
+          nearest = capsule;
+          outward.subVectors(elbow, onAxis);
+        }
+      }
+      void nearest;
+      if (outward.lengthSq() > 1e-8) {
+        pole = pole.clone().addScaledVector(outward.normalize(), Math.min(1, penetration * 8)).normalize();
+        solveWith(pole);
+      }
+    }
+
+    // Roll: blend the *angle* about the live limb axis instead of the direction
+    // itself. Palm-up and palm-down are antipodal, and even a slerped direction
+    // can pass close enough to the limb for its perpendicular component to
+    // collapse — the fist then whips round (measured 64° in one frame on the low
+    // block). Rotating the roll about the forearm keeps the fist where the IK put
+    // it and is the corkscrew the technique actually uses.
+    const limbAxis = wrist.clone().sub(shoulder).normalize();
+    const rollFrom = dirToWorld(from.rollUp).projectOnPlane(limbAxis);
+    const rollTo = dirToWorld(to.rollUp).projectOnPlane(limbAxis);
+    let roll = dirToWorld(to.rollUp);
+    if (rollFrom.lengthSq() > 1e-6 && rollTo.lengthSq() > 1e-6) {
+      const a = rollFrom.normalize();
+      const b = rollTo.normalize();
+      const angle = Math.atan2(new THREE.Vector3().crossVectors(a, b).dot(limbAxis), a.dot(b));
+      roll = a.clone().applyAxisAngle(limbAxis, angle * blend);
+    }
+    solver.alignRoll(lower, roll);
+  };
+
+  const current = armTargetsAt(input, p);
+  // Across a boundary, the arms travel from where the last step left them into
+  // the technique the current step is already performing.
+  const entry = input.entry;
+  const prev = entry?.prevArms;
+  place(input.techniqueSide, prev?.technique ?? current.technique, current.technique, u);
+  place(otherSide(input.techniqueSide), prev?.off ?? current.off, current.off, u);
 }
 
 /** Exposed for tests: the stance table is part of the pose contract. */

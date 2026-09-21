@@ -1,19 +1,19 @@
  0  Ready Stance (Jumbi)                   Parallel Ready Stance    worst 0.000 m  CLEAN
- 1  Left Forward Stance, Low Block         Left Forward Stance      worst 0.000 m  CLEAN
- 2  Right Walking Stance, Middle Punch     Right Walking Stance     worst 0.053 m   44 samples  LeftHandMiddle1 @p=0.76
- 3  Right Walking Stance, Low Block        Right Walking Stance     worst 0.000 m  CLEAN
- 4  Left Walking Stance, Middle Punch      Left Walking Stance      worst 0.058 m   42 samples  RightHandMiddle1 @p=0.76
- 5  Left Front Stance, Low Block           Left Forward Long Stance worst 0.000 m  CLEAN
- 6  Right Reverse Punch (In Stance)        Left Forward Long Stance worst 0.053 m   44 samples  LeftHandMiddle1 @p=0.76
- 7  Right Walking Stance, Inner Block      Right Walking Stance     worst 0.110 m   57 samples  RightHandMiddle1 @p=0.66
- 8  Left Walking Stance, Middle Punch      Left Walking Stance      worst 0.058 m   42 samples  RightHandMiddle1 @p=0.76
- 9  Left Walking Stance, Inner Block       Left Walking Stance      worst 0.109 m   57 samples  LeftHandMiddle1 @p=0.66
-10  Right Walking Stance, Middle Punch     Right Walking Stance     worst 0.053 m   44 samples  LeftHandMiddle1 @p=0.76
-11  Right Front Stance, Low Block          Right Forward Long Stance worst 0.000 m  CLEAN
-12  Left Reverse Punch (In Stance)         Right Forward Long Stance worst 0.058 m   42 samples  RightHandMiddle1 @p=0.76
-13  Left Walking Stance, High Block        Left Walking Stance      worst 0.048 m   65 samples  RightHandMiddle1 @p=0.00
-14  Right Front Kick & Middle Punch        Right Walking Stance     worst 0.052 m    7 samples  LeftHandMiddle1 @p=0.90
-15  Right Walking Stance, High Block       Right Walking Stance     worst 0.047 m   64 samples  LeftHandMiddle1 @p=0.00
-16  Left Front Kick & Middle Punch         Left Walking Stance      worst 0.057 m    7 samples  RightHandMiddle1 @p=0.90
-17  Left Front Stance, Low Block           Left Forward Long Stance worst 0.000 m  CLEAN
-18  Right Front Stance, Middle Punch (KI-AHP!) Right Forward Long Stance worst 0.053 m   44 samples  LeftHandMiddle1 @p=0.76
+ 1  Left Forward Stance, Low Block         Left Forward Stance      worst 0.006 m    3 samples  LeftForeArm @p=0.00
+ 2  Right Walking Stance, Middle Punch     Right Walking Stance     worst 0.047 m   30 samples  LeftHandMiddle1 @p=0.78
+ 3  Right Walking Stance, Low Block        Right Walking Stance     worst 0.041 m   54 samples  LeftHandMiddle1 @p=0.62
+ 4  Left Walking Stance, Middle Punch      Left Walking Stance      worst 0.043 m   30 samples  RightHandMiddle1 @p=0.84
+ 5  Left Front Stance, Low Block           Left Forward Long Stance worst 0.015 m    7 samples  LeftForeArm @p=0.00
+ 6  Right Reverse Punch (In Stance)        Left Forward Long Stance worst 0.040 m   27 samples  LeftHandMiddle1 @p=0.80
+ 7  Right Walking Stance, Inner Block      Right Walking Stance     worst 0.094 m   57 samples  RightForeArm @p=0.30
+ 8  Left Walking Stance, Middle Punch      Left Walking Stance      worst 0.043 m   30 samples  RightHandMiddle1 @p=0.84
+ 9  Left Walking Stance, Inner Block       Left Walking Stance      worst 0.094 m   57 samples  LeftForeArm @p=0.30
+10  Right Walking Stance, Middle Punch     Right Walking Stance     worst 0.047 m   30 samples  LeftHandMiddle1 @p=0.78
+11  Right Front Stance, Low Block          Right Forward Long Stance worst 0.015 m    7 samples  RightForeArm @p=0.00
+12  Left Reverse Punch (In Stance)         Right Forward Long Stance worst 0.035 m   23 samples  RightHandMiddle1 @p=0.82
+13  Left Walking Stance, High Block        Left Walking Stance      worst 0.064 m   51 samples  RightHandMiddle1 @p=0.00
+14  Right Front Kick & Middle Punch        Right Walking Stance     worst 0.045 m    4 samples  LeftHandMiddle1 @p=0.98
+15  Right Walking Stance, High Block       Right Walking Stance     worst 0.064 m   51 samples  LeftHandMiddle1 @p=0.00
+16  Left Front Kick & Middle Punch         Left Walking Stance      worst 0.044 m    3 samples  RightHandMiddle1 @p=1.00
+17  Left Front Stance, Low Block           Left Forward Long Stance worst 0.015 m    7 samples  LeftForeArm @p=0.00
+18  Right Front Stance, Middle Punch (KI-AHP!) Right Forward Long Stance worst 0.040 m   27 samples  LeftHandMiddle1 @p=0.80
