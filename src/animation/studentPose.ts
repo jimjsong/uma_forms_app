@@ -90,7 +90,7 @@ export const KICK_PHASE = { chamberEnd: 0.4, impactEnd: 0.62 };
  * through the whole kick. A "closest point to the ankle" search flips sides
  * mid-snap and jumped the knee 0.475 m in a single frame.
  */
-const AIRBORNE_LEG_POLE = new THREE.Vector3(0, -0.36, 0.93).normalize();
+const AIRBORNE_LEG_POLE = new THREE.Vector3(0, 0.95, 0.31).normalize();
 
 /**
  * Shoulder → wrist reach, measured on this rig: humerus 0.181 + forearm 0.259.
@@ -224,9 +224,14 @@ interface ArmTarget {
   /**
    * Alternative to `wrist` for strikes: extend from the *live* shoulder along a
    * direction for a length. The torso's own rotation then carries the strike,
-   * and lock-out is guaranteed. Use with `length: 0` for a chamber.
+   * and lock-out is guaranteed.
    */
   reach?: { direction: Vec3; length: number };
+  /**
+   * Deferred world-space blend between two targets (used when either end uses
+   * shoulder-relative `reach`, so `t=0` starts at `a` instead of snapping to `b.reach`).
+   */
+  blend?: { a: ArmTarget; b: ArmTarget; t: number; bow?: number };
   /** Direction the elbow bulges. */
   pole: Vec3;
   /** The direction the back of the hand faces. */
@@ -237,7 +242,6 @@ interface ArmTarget {
 const boneSide = (side: TechniqueSide) => (side === 'left' ? 'Left' : 'Right');
 
 const sideSign = (side: TechniqueSide) => (side === 'left' ? 1 : -1);
-const vectorToVec3 = (v: THREE.Vector3): Vec3 => [v.x, v.y, v.z];
 const otherSide = (side: TechniqueSide): TechniqueSide => (side === 'left' ? 'right' : 'left');
 
 // ── easing ───────────────────────────────────────────────────────────────────
@@ -299,25 +303,31 @@ const slerpDir = (a: Vec3, b: Vec3, t: number): Vec3 => {
  * technique actually travels.
  */
 const sweepArm = (a: ArmTarget, b: ArmTarget, t: number): ArmTarget => {
-  const straight = lerpArm(a, b, t);
-  const bow = 0.16 * Math.sin(Math.PI * clamp01(t));
-  const forward = new THREE.Vector3(0, 0, 1);
+  const ct = clamp01(t);
+  const bow = 0.16 * Math.sin(Math.PI * ct);
+  const straight = lerpArm(a, b, ct);
+  if (straight.blend) {
+    return {
+      ...straight,
+      blend: { ...straight.blend, bow },
+    };
+  }
   return {
     ...straight,
-    wrist: [
-      straight.wrist[0] + forward.x * bow,
-      straight.wrist[1] + forward.y * bow,
-      straight.wrist[2] + forward.z * bow,
-    ],
+    wrist: [straight.wrist[0], straight.wrist[1], straight.wrist[2] + bow],
   };
 };
 
-const lerpArm = (a: ArmTarget, b: ArmTarget, t: number): ArmTarget => ({
-  wrist: lerp3(a.wrist, b.wrist, t),
-  pole: slerpDir(a.pole, b.pole, t),
-  rollUp: slerpDir(a.rollUp, b.rollUp, t),
-  reach: a.reach ?? b.reach,
-});
+const lerpArm = (a: ArmTarget, b: ArmTarget, t: number): ArmTarget => {
+  const ct = clamp01(t);
+  const needsDeferredBlend = Boolean(a.reach || b.reach || a.blend || b.blend);
+  return {
+    wrist: lerp3(a.wrist, b.wrist, ct),
+    pole: slerpDir(a.pole, b.pole, ct),
+    rollUp: slerpDir(a.rollUp, b.rollUp, ct),
+    ...(needsDeferredBlend ? { blend: { a, b, t: ct } } : {}),
+  };
+};
 
 // ── arm target tables ────────────────────────────────────────────────────────
 // Every wrist target sits inside the 0.44 m shoulder→wrist sphere; anything
@@ -328,8 +338,8 @@ const lerpArm = (a: ArmTarget, b: ArmTarget, t: number): ArmTarget => ({
 function hipChamber(side: TechniqueSide): ArmTarget {
   const s = sideSign(side);
   return {
-    wrist: [0.2 * s, 1.0, -0.11],
-    pole: [0.55 * s, -0.35, -0.75],
+    wrist: [0.255 * s, 1.03, -0.02],
+    pole: [0.65 * s, -0.35, -0.68],
     rollUp: [0, -1, 0], // palm up
   };
 }
@@ -368,8 +378,8 @@ function lowBlockChamber(side: TechniqueSide): ArmTarget {
   return {
     // Up beside the opposite ear, elbow folded ~110°, the fist crossing the
     // centre line — the chamber a coach describes as "past your ear".
-    wrist: [-0.17 * s, 1.4, 0.1],
-    pole: [0.35 * s, -0.2, 0.9],
+    wrist: [-0.15 * s, 1.42, 0.17],
+    pole: [0.58 * s, -0.15, 0.8],
     rollUp: [0, -1, 0],
   };
 }
@@ -407,8 +417,8 @@ function lowBlockFinish(side: TechniqueSide): ArmTarget {
 function crossHip(side: TechniqueSide): ArmTarget {
   const s = sideSign(side);
   return {
-    wrist: [0.11 * s, 1.0, 0.12],
-    pole: [0.5 * s, -0.45, -0.35],
+    wrist: [0.16 * s, 1.03, 0.24],
+    pole: [0.65 * s, -0.45, -0.25],
     rollUp: [0, -1, 0],
   };
 }
@@ -417,8 +427,8 @@ function crossHip(side: TechniqueSide): ArmTarget {
 function ribGuard(side: TechniqueSide): ArmTarget {
   const s = sideSign(side);
   return {
-    wrist: [0.22 * s, 1.1, 0.05],
-    pole: [0.85 * s, -0.5, 0.05],
+    wrist: [0.275 * s, 1.1, 0.1],
+    pole: [0.85 * s, -0.48, -0.15],
     rollUp: [0, 1, 0],
   };
 }
@@ -445,8 +455,8 @@ function readyArm(side: TechniqueSide): ArmTarget {
 function highBlockChamber(side: TechniqueSide): ArmTarget {
   const s = sideSign(side);
   return {
-    wrist: [0.12 * s, 1.14, 0.12],
-    pole: [0.5 * s, -0.7, -0.5],
+    wrist: [0.16 * s, 1.15, 0.24],
+    pole: [0.6 * s, -0.65, -0.45],
     rollUp: [0, -1, 0],
   };
 }
@@ -454,7 +464,7 @@ function highBlockChamber(side: TechniqueSide): ArmTarget {
 function highBlockFinish(side: TechniqueSide): ArmTarget {
   const s = sideSign(side);
   return {
-    wrist: [0.06 * s, 1.6, 0.14],
+    wrist: [0.08 * s, 1.6, 0.21],
     pole: [0.75 * s, 0.15, 0.65],
     rollUp: [0, 1, 0],
   };
@@ -464,19 +474,19 @@ function highBlockFinish(side: TechniqueSide): ArmTarget {
 function innerBlockChamber(side: TechniqueSide): ArmTarget {
   const s = sideSign(side);
   return {
-    wrist: [0.37 * s, 1.33, -0.3],
-    pole: [0.55 * s, 0.35, -0.4],
-    rollUp: [0, 1, 0],
+    wrist: [0.37 * s, 1.33, -0.22],
+    pole: [0.6 * s, 0.25, -0.45],
+    rollUp: [0.25 * s, 0.45, 0.85],
   };
 }
 
 function innerBlockFinish(side: TechniqueSide): ArmTarget {
   const s = sideSign(side);
   return {
-    // Fist finishes just past the centre line at shoulder height.
-    wrist: [-0.03 * s, 1.25, 0.16],
-    pole: [0.55 * s, -0.75, 0.1],
-    rollUp: [0, 1, 0],
+    // Fist finishes near the centre line at shoulder height, a fist's width clear of the chest.
+    wrist: [0.02 * s, 1.26, 0.27],
+    pole: [0.6 * s, -0.72, 0.25],
+    rollUp: [0.2 * s, 0.35, 0.91],
   };
 }
 
@@ -484,9 +494,9 @@ function innerBlockFinish(side: TechniqueSide): ArmTarget {
 function guardArm(side: TechniqueSide): ArmTarget {
   const s = sideSign(side);
   return {
-    wrist: [0.13 * s, 1.26, 0.2],
+    wrist: [0.16 * s, 1.26, 0.24],
     pole: [0.8 * s, -0.6, 0.1],
-    rollUp: [0, 1, 0],
+    rollUp: [0.7 * s, 0.5, 0.5],
   };
 }
 
@@ -547,7 +557,10 @@ export function kickFootTarget(p: number, side: TechniqueSide, stance: StanceGeo
   const s = sideSign(side);
   const hipY = HIP_REST_Y - stance.pelvisDrop - 0.02;
 
-  const rest = legReach([stance.leadX * s, ANKLE_HEIGHT, stance.leadZ], hipY, [-0.07 * s, 0, 0.997], s);
+  const flatToe = FLAT_FOOT_OFFSET.clone()
+    .applyAxisAngle(UP, THREE.MathUtils.degToRad(stance.leadToeOutDeg) * s)
+    .normalize();
+  const rest = legReach([stance.leadX * s, ANKLE_HEIGHT, stance.leadZ], hipY, [flatToe.x, flatToe.y, flatToe.z], s);
   const chamber = legReach([0.09 * s, 0.575, 0.175], hipY, [0, -0.5, 0.87], s);
   const impact = legReach([0.09 * s, 0.95, 0.58], hipY, [-0.36 * s, 0.15, 0.92], s);
 
@@ -689,6 +702,13 @@ export function applyStudentPose(solver: PoseSolver, input: StudentPoseInput): v
     );
     const toe = ankle.clone().add(rotateIntoDestination(toeOffset));
     const hip = solver.worldPosition(`${boneSide(footSide)}UpLeg`, new THREE.Vector3());
+    const airbornePole = () => {
+      const axis = new THREE.Vector3().subVectors(ankle, hip).normalize();
+      const base = dirToWorld(AIRBORNE_LEG_POLE);
+      const projected = base.clone().projectOnPlane(axis);
+      if (projected.lengthSq() > 1e-4) return projected.normalize();
+      return UP.clone().projectOnPlane(axis).normalize();
+    };
     solver.solveTwoBoneIK(
       `${boneSide(footSide)}UpLeg`,
       `${boneSide(footSide)}Leg`,
@@ -696,9 +716,7 @@ export function applyStudentPose(solver: PoseSolver, input: StudentPoseInput): v
       ankle,
       planted
         ? plantedKneePole(hip, ankle, solver.length(`${boneSide(footSide)}UpLeg`, `${boneSide(footSide)}Leg`), FORWARD)
-        : AIRBORNE_LEG_POLE.clone().projectOnPlane(
-            new THREE.Vector3().subVectors(ankle, hip).normalize()
-          ).normalize(),
+        : airbornePole(),
       { maxReachFactor: 0.995 }
     );
     solver.aimChildAt(`${boneSide(footSide)}Foot`, toe);
@@ -778,9 +796,11 @@ export function armTargetsAt(input: StudentPoseInput, progress: number): ArmTarg
     // Guard is held through the kick; the landed step finishes with a punch.
     const punchMix =
       p <= KICK_PUNCH_START ? 0 : powerCurve((p - KICK_PUNCH_START) / (1 - KICK_PUNCH_START), 0.5);
+    const chamberMix =
+      p <= 0.78 ? 0 : smoothstep((p - 0.78) / (1 - 0.78));
     return {
       technique: lerpArm(guardArm(side), punchFinish(side), punchMix),
-      off: lerpArm(guardArm(offSide), hipChamber(offSide), punchMix),
+      off: lerpArm(guardArm(offSide), hipChamber(offSide), chamberMix),
     };
   }
 
@@ -806,8 +826,15 @@ function applyArms(
    * through the torso), and re-pick the elbow pole if the authored one drives the
    * elbow inside the body.
    */
-  /** Where a target puts the wrist, in world space (resolving any reach). */
+  /** Where a target puts the wrist, in world space (resolving deferred blends and reach). */
   const wristFor = (armSide: TechniqueSide, target: ArmTarget): THREE.Vector3 => {
+    if (target.blend) {
+      const a = wristFor(armSide, target.blend.a);
+      const b = wristFor(armSide, target.blend.b);
+      const out = a.lerp(b, target.blend.t);
+      if (target.blend.bow) out.addScaledVector(dirToWorld([0, 0, 1]), target.blend.bow);
+      return out;
+    }
     if (!target.reach) return toWorld(target.wrist);
     const shoulder = solver.worldPosition(`${boneSide(armSide)}Arm`, new THREE.Vector3());
     return shoulder.addScaledVector(dirToWorld(target.reach.direction), target.reach.length);
@@ -817,43 +844,32 @@ function applyArms(
     const shoulder = solver.worldPosition(`${boneSide(armSide)}Arm`, new THREE.Vector3());
     const upper = `${boneSide(armSide)}Arm`;
     const lower = `${boneSide(armSide)}ForeArm`;
-    // Resolve *both* ends before mixing. Blending the target structs directly
-    // would carry one end's `reach` into the other's pose (a locked-out arm
-    // surviving the whole blend), and the entry path would not converge on the
-    // pure path as the window closes.
-    const target: ArmTarget = {
-      wrist: lerp3(
-        vectorToVec3(wristFor(armSide, from)),
-        vectorToVec3(wristFor(armSide, to)),
-        blend
-      ),
-      pole: slerpDir(from.pole, to.pole, blend),
-      rollUp: slerpDir(from.rollUp, to.rollUp, blend),
-    };
-    let wrist = toWorld(target.wrist);
+    const hand = `${boneSide(armSide)}Hand`;
+    const fullArmReach = Math.min(solver.length(upper, lower) + solver.length(lower, hand), ARM_LENGTH_M) * 0.99;
 
-    const projected = projectOutOfBody(wrist, volume);
+    // Resolve *both* ends directly in world space (no double-transform).
+    let wrist = wristFor(armSide, from).lerp(wristFor(armSide, to), blend);
+    const targetPole = slerpDir(from.pole, to.pole, blend);
+
+    // Hold the wrist clear of the body by wrist+fist clearance margin (0.065 m) so
+    // the extended fist (HandMiddle1) also stays outside the trunk/head capsules.
+    const projected = projectOutOfBody(wrist, volume, 0.065);
     if (projected.distanceToSquared(wrist) > 1e-10) {
       const delta = projected.clone().sub(shoulder);
-      const reach = Math.min(solver.length(upper, lower), ARM_LENGTH_M) * 0.99;
-      wrist = shoulder.clone().addScaledVector(delta.normalize(), Math.min(reach, delta.length()));
+      wrist = shoulder.clone().addScaledVector(delta.normalize(), Math.min(fullArmReach, delta.length()));
     }
 
     const solveWith = (poleDir: THREE.Vector3) => {
-      solver.solveTwoBoneIK(upper, lower, `${boneSide(armSide)}Hand`, wrist, poleDir, { maxReachFactor: 0.99 });
+      solver.solveTwoBoneIK(upper, lower, hand, wrist, poleDir, { maxReachFactor: 0.99 });
       return solver.worldPosition(lower, new THREE.Vector3());
     };
 
-    let pole = dirToWorld(target.pole);
+    let pole = dirToWorld(targetPole);
     const elbow = solveWith(pole);
-    const penetration = bodyPenetration(elbow, volume);
+    const penetration = bodyPenetration(elbow, volume, 0.045);
     if (penetration > 0) {
-      // The authored pole drives the elbow into the ribs. Push the pole away from
-      // the nearest piece of trunk, scaled by the penetration, so the correction
-      // fades in continuously — a discrete ±90° re-pick moved the hand 0.135 m in
-      // one frame and 0.29 m across a step boundary.
+      // Push the elbow pole smoothly outward from the nearest trunk capsule.
       const outward = new THREE.Vector3();
-      let nearest = volume[0];
       let distance = Infinity;
       for (const capsule of volume) {
         const axis = new THREE.Vector3().subVectors(capsule.b, capsule.a);
@@ -865,13 +881,11 @@ function applyArms(
         const gap = elbow.distanceTo(onAxis);
         if (gap - capsule.radius < distance) {
           distance = gap - capsule.radius;
-          nearest = capsule;
           outward.subVectors(elbow, onAxis);
         }
       }
-      void nearest;
       if (outward.lengthSq() > 1e-8) {
-        pole = pole.clone().addScaledVector(outward.normalize(), Math.min(1, penetration * 8)).normalize();
+        pole = pole.clone().addScaledVector(outward.normalize(), Math.min(2.0, penetration * 18)).normalize();
         solveWith(pole);
       }
     }

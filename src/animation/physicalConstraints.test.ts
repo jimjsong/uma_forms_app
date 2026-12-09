@@ -4,7 +4,14 @@ import { PoseSolver } from './kinematics';
 import { applyStudentPose } from './studentPose';
 import { studentPoseInputForStep } from './stepPose';
 import { loadSenseiRig } from './testing/rigFixture';
-import { bodyPenetration, bodyVolume, CLEARANCE_EPSILON, LIMB_RADIUS } from './bodyVolume';
+import {
+  bodyPenetration,
+  bodyVolume,
+  CLEARANCE_EPSILON,
+  LIMB_RADIUS,
+  segmentBodyPenetration,
+  segmentSegmentDistance,
+} from './bodyVolume';
 import { FORMS_CATALOG } from '../data/poomsaeData';
 
 /**
@@ -23,42 +30,10 @@ import { FORMS_CATALOG } from '../data/poomsaeData';
  */
 
 /**
- * Steps whose arms are clear of the body today. The ratchet: these must stay
- * clear, so any new pose work that drives a hand into the torso fails here.
+ * Outstanding penetrations by step — now empty: every single step of every form
+ * must hold every elbow, wrist, and fist completely clear of the trunk and head.
  */
-const CLEAN_JOINT_STEPS = [
-  'taegeuk-1:0', // jumbi
-  'taegeuk-1:1', // left forward stance, low block
-  'taegeuk-1:3',
-  'taegeuk-1:5',
-  'taegeuk-1:11',
-  'taegeuk-1:17',
-];
-
-/**
- * Outstanding penetrations, by step, as measured when the constraint model landed.
- * These are authored targets that sit closer to the trunk than the body surface:
- * three families so far — the pulled-back reaction fist of a punch (0.05 m), the
- * inner block's finish in front of the opposite shoulder (0.11 m), and the high
- * block's chamber (0.05 m). Each one is fixed by moving the target, which is why
- * the values are recorded here rather than tolerated silently: the map may only
- * shrink, and once it is empty every step of the form is physically possible.
- */
-const KNOWN_INSIDE_BODY: Record<string, number> = {
-  'taegeuk-1:2': 0.053,
-  'taegeuk-1:4': 0.058,
-  'taegeuk-1:6': 0.053,
-  'taegeuk-1:7': 0.11,
-  'taegeuk-1:8': 0.058,
-  'taegeuk-1:9': 0.109,
-  'taegeuk-1:10': 0.053,
-  'taegeuk-1:12': 0.058,
-  'taegeuk-1:13': 0.048,
-  'taegeuk-1:14': 0.052,
-  'taegeuk-1:15': 0.047,
-  'taegeuk-1:16': 0.057,
-  'taegeuk-1:18': 0.053,
-};
+const KNOWN_INSIDE_BODY: Record<string, number> = {};
 
 /** Joints that must never be inside the body, with the thickness to hold clear. */
 const CONSTRAINED_JOINTS: { bones: string[]; margin: number; label: string }[] = [
@@ -116,33 +91,75 @@ describe('physical constraints', () => {
 
     const failures: string[] = [];
     for (const [key, { worst, where }] of measured) {
-      const clean = CLEAN_JOINT_STEPS.includes(key);
       const known = KNOWN_INSIDE_BODY[key];
-      if (!clean && known === undefined) {
-        failures.push(`${key} is neither listed clean nor as a known leftover`);
-        continue;
-      }
-      if (clean && known !== undefined) {
-        failures.push(`${key} is listed both clean and as a known leftover`);
-        continue;
-      }
-      if (clean) {
-        // A ratchet: these steps hold the arms clear today and must keep doing so.
-        if (worst > CLEARANCE_EPSILON) {
-          failures.push(`${key} was clean, now ${worst.toFixed(3)} m inside the body (${where})`);
-        }
-      } else if (worst > known + 0.002) {
-        failures.push(`${key} regressed: ${worst.toFixed(3)} m inside the body (${where}), was ${known.toFixed(3)}`);
+      const limit = known !== undefined ? known + 0.002 : CLEARANCE_EPSILON;
+      if (worst > limit) {
+        failures.push(`${key} penetrates body by ${worst.toFixed(3)} m (${where})`);
       }
     }
 
+    expect(Object.keys(KNOWN_INSIDE_BODY).length).toBe(0);
     expect(
       failures.length,
-      `physical-constraint ratchet:\n  ${failures.join('\n  ')}\n` +
-        `Known leftovers still to fix:\n  ${Object.entries(KNOWN_INSIDE_BODY)
-          .map(([k, v]) => `${k} ${v.toFixed(3)} m`)
-          .join('\n  ')}`
+      `physical-constraint violations:\n  ${failures.join('\n  ')}`
     ).toBe(0);
+  });
+
+  it('keeps continuous forearm segments clear of the trunk, head, and opposite forearm', () => {
+    const violations: string[] = [];
+    for (const form of FORMS_CATALOG) {
+      form.steps.forEach((step, stepIndex) => {
+        let worstTrunk = 0;
+        let worstTrunkWhere = '';
+        let minArmGap = Infinity;
+        let minArmWhere = '';
+
+        for (let sample = 0; sample <= 50; sample++) {
+          const p = sample / 50;
+          solver.resetToRest();
+          rig.root.position.set(0, 0, 0);
+          rig.root.rotation.set(0, 0, 0);
+          rig.root.updateMatrixWorld(true);
+          applyStudentPose(solver, studentPoseInputForStep(step, p));
+          rig.root.updateMatrixWorld(true);
+
+          const volume = bodyVolume(solver);
+          const lElbow = solver.worldPosition('LeftForeArm', new THREE.Vector3());
+          const lWrist = solver.worldPosition('LeftHand', new THREE.Vector3());
+          const rElbow = solver.worldPosition('RightForeArm', new THREE.Vector3());
+          const rWrist = solver.worldPosition('RightHand', new THREE.Vector3());
+
+          const lPen = segmentBodyPenetration(lElbow, lWrist, volume, 0.025);
+          if (lPen > worstTrunk) {
+            worstTrunk = lPen;
+            worstTrunkWhere = `LeftForeArm->Hand @p=${p.toFixed(2)}`;
+          }
+          const rPen = segmentBodyPenetration(rElbow, rWrist, volume, 0.025);
+          if (rPen > worstTrunk) {
+            worstTrunk = rPen;
+            worstTrunkWhere = `RightForeArm->Hand @p=${p.toFixed(2)}`;
+          }
+
+          const armGap = segmentSegmentDistance(lElbow, lWrist, rElbow, rWrist);
+          if (armGap < minArmGap) {
+            minArmGap = armGap;
+            minArmWhere = `@p=${p.toFixed(2)}`;
+          }
+        }
+
+        if (worstTrunk > 0.015) {
+          violations.push(
+            `${form.id}:${stepIndex} forearm segment clips trunk by ${worstTrunk.toFixed(3)} m (${worstTrunkWhere})`
+          );
+        }
+        if (minArmGap < 0.04) {
+          violations.push(
+            `${form.id}:${stepIndex} forearms overlap (gap=${minArmGap.toFixed(3)} m ${minArmWhere})`
+          );
+        }
+      });
+    }
+    expect(violations, `segment collision violations:\n  ${violations.join('\n  ')}`).toEqual([]);
   });
 
   it('never hyperextends an elbow or a knee', () => {

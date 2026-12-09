@@ -78,6 +78,70 @@ export function bodyPenetration(
 }
 
 /**
+ * Shortest Euclidean distance between two line segments [p1, q1] and [p2, q2].
+ * Used for continuous limb-vs-trunk and limb-vs-limb collision checks.
+ */
+export function segmentSegmentDistance(
+  p1: THREE.Vector3,
+  q1: THREE.Vector3,
+  p2: THREE.Vector3,
+  q2: THREE.Vector3
+): number {
+  const d1 = new THREE.Vector3().subVectors(q1, p1);
+  const d2 = new THREE.Vector3().subVectors(q2, p2);
+  const r = new THREE.Vector3().subVectors(p1, p2);
+  const a = d1.dot(d1);
+  const e = d2.dot(d2);
+  const f = d2.dot(r);
+  const EPS = 1e-10;
+  let s = 0;
+  let t = 0;
+
+  if (a <= EPS && e <= EPS) return p1.distanceTo(p2);
+  if (a <= EPS) {
+    t = THREE.MathUtils.clamp(f / e, 0, 1);
+  } else {
+    const c = d1.dot(r);
+    if (e <= EPS) {
+      s = THREE.MathUtils.clamp(-c / a, 0, 1);
+    } else {
+      const b = d1.dot(d2);
+      const denom = a * e - b * b;
+      s = denom !== 0 ? THREE.MathUtils.clamp((b * f - c * e) / denom, 0, 1) : 0;
+      t = (b * s + f) / e;
+      if (t < 0) {
+        t = 0;
+        s = THREE.MathUtils.clamp(-c / a, 0, 1);
+      } else if (t > 1) {
+        t = 1;
+        s = THREE.MathUtils.clamp((b - c) / a, 0, 1);
+      }
+    }
+  }
+  const c1 = p1.clone().addScaledVector(d1, s);
+  const c2 = p2.clone().addScaledVector(d2, t);
+  return c1.distanceTo(c2);
+}
+
+/**
+ * Maximum penetration depth of a continuous limb segment [segA, segB] (with radius `margin`)
+ * against the trunk-and-head capsule chain; returns 0 when clear.
+ */
+export function segmentBodyPenetration(
+  segA: THREE.Vector3,
+  segB: THREE.Vector3,
+  volume: Capsule[],
+  margin = 0.03
+): number {
+  let worst = 0;
+  for (const cap of volume) {
+    const dist = segmentSegmentDistance(segA, segB, cap.a, cap.b);
+    worst = Math.max(worst, cap.radius + margin - dist);
+  }
+  return worst;
+}
+
+/**
  * Push a point out of the body volume. Authored targets stay the intent; this is
  * the guarantee that the intent is physically reachable — used on every arm
  * target before the IK runs, so no step can drive a hand through the torso.
