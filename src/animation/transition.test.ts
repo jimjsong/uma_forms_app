@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { PoseSolver } from './kinematics';
-import { applyStudentPose, armTargetsAt } from './studentPose';
-import { studentPoseInputForStep } from './stepPose';
+import { applyStudentPose, armTargetsAt, finishStanceState } from './studentPose';
+import { footTravelForStep, studentPoseInputForStep } from './stepPose';
 import { loadSenseiRig } from './testing/rigFixture';
 import { FORMS_CATALOG } from '../data/poomsaeData';
 
@@ -142,5 +142,97 @@ describe('step-boundary transitions', () => {
     // At p=1 with entry present, hasEntry=false (p > window), so pEff=1 and
     // the pose should be identical to the natural finish.
     expect(worst).toBeLessThanOrEqual(0.001);
+  });
+
+  it('starts every step boundary seamlessly with zero arm-swap teleport and keeps one foot grounded', () => {
+    const steps = FORMS_CATALOG[0].steps;
+    let worstBoundaryJump = 0;
+    let worstBoundaryLabel = '';
+    const airborneViolations: string[] = [];
+
+    for (let i = 1; i < steps.length; i++) {
+      const prevStep = steps[i - 1];
+      const curStep = steps[i];
+
+      // 1. Solve previous step finish at p=1.
+      rig.root.position.set(prevStep.floorPosition[0] * 0.75, 0, prevStep.floorPosition[1] * 0.75);
+      rig.root.rotation.y = THREE.MathUtils.degToRad(prevStep.bodyRotationY);
+      rig.root.updateMatrixWorld(true);
+      const prevInput = studentPoseInputForStep(prevStep, 1);
+      applyStudentPose(solver, prevInput);
+
+      const prevJoints: Record<string, THREE.Vector3> = {};
+      for (const j of joints) prevJoints[j] = solver.worldPosition(j, new THREE.Vector3());
+      const prevAnkleWorld = {
+        left: prevJoints.LeftFoot.clone(),
+        right: prevJoints.RightFoot.clone(),
+      };
+      const prevToeDirWorld = {
+        left: solver.worldPosition('LeftToeBase', new THREE.Vector3()).sub(prevAnkleWorld.left).normalize(),
+        right: solver.worldPosition('RightToeBase', new THREE.Vector3()).sub(prevAnkleWorld.right).normalize(),
+      };
+      const prevArms = armTargetsAt(prevInput, 1);
+      const prevFinish = finishStanceState(prevInput, 1);
+      const targetRoot = new THREE.Matrix4()
+        .makeRotationY(THREE.MathUtils.degToRad(curStep.bodyRotationY))
+        .setPosition(curStep.floorPosition[0] * 0.75, 0, curStep.floorPosition[1] * 0.75);
+
+      const entry = {
+        prevAnkleWorld,
+        prevToeDirWorld,
+        prevPelvisDrop: prevFinish.pelvisDrop,
+        prevTorsoYawDeg: prevFinish.torsoYawDeg,
+        prevArms,
+        window: ENTRY_WINDOW,
+        footTravel: footTravelForStep(prevStep, curStep),
+        targetRoot,
+      };
+
+      // 2. At p=0 of curStep (root still at prev position/rotation), pose must match prev finish.
+      const startInput = studentPoseInputForStep(curStep, 0);
+      startInput.entry = entry;
+      applyStudentPose(solver, startInput);
+      for (const j of joints) {
+        const d = solver.worldPosition(j, new THREE.Vector3()).distanceTo(prevJoints[j]);
+        if (d > worstBoundaryJump) {
+          worstBoundaryJump = d;
+          worstBoundaryLabel = `b${i - 1}->${i} ${j} d=${d.toFixed(4)}`;
+        }
+      }
+
+      // 3. Sweep transition: at least one foot must remain planted on the mat (no double-foot hop).
+      for (let si = 0; si <= SAMPLES; si++) {
+        const p = (si / SAMPLES) * ENTRY_WINDOW;
+        const u = Math.min(1, p / ENTRY_WINDOW);
+        const su = u * u * (3 - 2 * u);
+        rig.root.position.lerpVectors(
+          new THREE.Vector3(prevStep.floorPosition[0] * 0.75, 0, prevStep.floorPosition[1] * 0.75),
+          new THREE.Vector3(curStep.floorPosition[0] * 0.75, 0, curStep.floorPosition[1] * 0.75),
+          su
+        );
+        const prevRotY = THREE.MathUtils.degToRad(prevStep.bodyRotationY);
+        const curRotY = THREE.MathUtils.degToRad(curStep.bodyRotationY);
+        let dRot = curRotY - prevRotY;
+        while (dRot > Math.PI) dRot -= 2 * Math.PI;
+        while (dRot < -Math.PI) dRot += 2 * Math.PI;
+        rig.root.rotation.y = prevRotY + dRot * su;
+        rig.root.updateMatrixWorld(true);
+
+        const stepInput = studentPoseInputForStep(curStep, p);
+        stepInput.entry = entry;
+        applyStudentPose(solver, stepInput);
+        const ly = solver.worldPosition('LeftFoot', new THREE.Vector3()).y;
+        const ry = solver.worldPosition('RightFoot', new THREE.Vector3()).y;
+        if (Math.min(ly, ry) > 0.12) {
+          airborneViolations.push(`b${i - 1}->${i} si=${si}: both feet airborne (L=${ly.toFixed(3)}, R=${ry.toFixed(3)})`);
+        }
+        if (curStep.actionType !== 'kick' && Math.max(ly, ry) > 0.18) {
+          airborneViolations.push(`b${i - 1}->${i} si=${si}: non-kick foot lifts too high (L=${ly.toFixed(3)}, R=${ry.toFixed(3)})`);
+        }
+      }
+    }
+
+    expect(worstBoundaryJump, `boundary seam jump at ${worstBoundaryLabel}`).toBeLessThanOrEqual(0.02);
+    expect(airborneViolations, airborneViolations.join('\n')).toEqual([]);
   });
 });

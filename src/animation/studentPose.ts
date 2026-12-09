@@ -45,6 +45,9 @@ export type FootTravel = 'step' | 'sweep' | 'pivot';
 export interface ArmTargets {
   technique: ArmTarget;
   off: ArmTarget;
+  /** Physical side targets so blending across a step boundary never swaps left and right arms. */
+  left: ArmTarget;
+  right: ArmTarget;
 }
 
 /**
@@ -58,6 +61,8 @@ export interface ArmTargets {
 export interface TransitionEntry {
   /** Ankle positions the previous step finished with, in world space. */
   prevAnkleWorld: { left: THREE.Vector3; right: THREE.Vector3 };
+  /** Optional previous world-space toe directions (ankle → toe) so feet rotate smoothly without snapping. */
+  prevToeDirWorld?: { left: THREE.Vector3; right: THREE.Vector3 };
   prevPelvisDrop: number;
   prevTorsoYawDeg: number;
   prevArms: ArmTargets;
@@ -72,6 +77,9 @@ export interface TransitionEntry {
    * so a pivoting foot holds its spot while the body turns.
    */
   targetRoot?: THREE.Matrix4;
+  /** Root position and yaw where this transition began (used by AvatarMartialArtist). */
+  prevRootPos?: THREE.Vector3;
+  prevRootRotY?: number;
 }
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -671,36 +679,75 @@ export function applyStudentPose(solver: PoseSolver, input: StudentPoseInput): v
     solver.rotateAboutWorldAxis('Spine1', UP, THREE.MathUtils.degToRad(torsoYawDeg * 0.65));
   }
   if (isKick) {
-    // Counterbalance: lean the torso back off the kicking leg.
-    solver.rotateAboutWorldAxis('Hips', new THREE.Vector3(1, 0, 0), THREE.MathUtils.degToRad(-7));
+    // Counterbalance: smoothly lean the torso back while the kicking leg is airborne,
+    // returning upright as the foot lands so step boundaries stay seamless.
+    const leanWeight = p < KICK_PUNCH_START ? Math.sin(Math.PI * clamp01(p / KICK_PUNCH_START)) : 0;
+    if (leanWeight > 1e-4) {
+      solver.rotateAboutWorldAxis('Hips', dirToWorld([1, 0, 0]), THREE.MathUtils.degToRad(-7 * leanWeight));
+    }
   }
 
   // ── 2. Legs ───────────────────────────────────────────────────────────────
+  // Precompute foot travel distances during an entry transition so we NEVER lift
+  // both feet off the mat at the same time (no double-foot hop). Whichever foot
+  // travels less stays grounded as the support/pivot foot; the stepping foot
+  // skims smoothly across the mat with a low ~5 cm martial-arts glide.
+  const destAnkleFor = (footSide: TechniqueSide, x: number, z: number): THREE.Vector3 => {
+    const rest = new THREE.Vector3(x * sideSign(footSide), ANKLE_HEIGHT, z);
+    return entry?.targetRoot
+      ? rest.applyMatrix4(destinationMatrix)
+      : rotateIntoDestination(rest).add(toWorld([0, 0, 0]));
+  };
+
+  let liftingFoot: TechniqueSide | null = null;
+  const footTravelDist: Record<TechniqueSide, number> = { left: 0, right: 0 };
+  if (entry && u < 1 && !isKick) {
+    const leftDest = lead === 'left' ? destAnkleFor('left', stance.leadX, stance.leadZ) : destAnkleFor('left', stance.rearX, stance.rearZ);
+    const rightDest = lead === 'right' ? destAnkleFor('right', stance.leadX, stance.leadZ) : destAnkleFor('right', stance.rearX, stance.rearZ);
+    footTravelDist.left = entry.prevAnkleWorld.left.distanceTo(leftDest);
+    footTravelDist.right = entry.prevAnkleWorld.right.distanceTo(rightDest);
+    const leftTravel = entry.footTravel?.left ?? 'step';
+    const rightTravel = entry.footTravel?.right ?? 'step';
+    if (leftTravel === 'step' && rightTravel !== 'step') liftingFoot = 'left';
+    else if (rightTravel === 'step' && leftTravel !== 'step') liftingFoot = 'right';
+    else if (leftTravel === 'step' && rightTravel === 'step') {
+      // Only the foot moving further glides off the mat; the other stays planted.
+      if (Math.max(footTravelDist.left, footTravelDist.right) > 0.08) {
+        liftingFoot = footTravelDist.left >= footTravelDist.right ? 'left' : 'right';
+      }
+    }
+  }
+
   /**
-   * Plant one foot, travelling from where the previous step left it.
-   *
-   * A sweep or a pivot keeps the ball on the mat — a turn out of jumbi drags the
-   * lead foot out with its ball skimming and rotates the other where it stands —
-   * so only a real travelling step gets an arc. The destination is resolved
-   * against the step's final transform, otherwise a pivoting foot skids with the
-   * turning body (measured 0.133 m before this).
+   * Plant one foot, gliding smoothly from where the previous step left it.
    */
   const plantFoot = (footSide: TechniqueSide, x: number, z: number, toeOutDeg: number, destination?: THREE.Vector3, planted = true) => {
-    const sign = sideSign(footSide);
-    const rest = new THREE.Vector3(x * sign, ANKLE_HEIGHT, z);
-    let ankle = destination ? destination.clone() : rotateIntoDestination(rest).add(toWorld([0, 0, 0]));
+    let ankle = destination ? destination.clone() : destAnkleFor(footSide, x, z);
     if (entry && u < 1) {
-      const travel = entry.footTravel?.[footSide] ?? 'step';
       const from = entry.prevAnkleWorld[footSide];
       const blended = from.clone().lerp(ankle, u);
-      if (travel === 'step') blended.y += 0.25 * Math.sin(Math.PI * u);
+      if (liftingFoot === footSide) {
+        // Low, controlled martial-arts gliding step (max 5.5 cm clearance, never a hop).
+        const lift = Math.min(0.055, footTravelDist[footSide] * 0.12);
+        blended.y += lift * Math.sin(Math.PI * u);
+      }
       ankle = blended;
     }
     const toeOffset = FLAT_FOOT_OFFSET.clone().applyAxisAngle(
       UP,
       THREE.MathUtils.degToRad(toeOutDeg) * (footSide === 'left' ? 1 : -1)
     );
-    const toe = ankle.clone().add(rotateIntoDestination(toeOffset));
+    let toeDirWorld = dirToWorld(toeOffset);
+    if (entry && u < 1) {
+      const destToeDir = rotateIntoDestination(toeOffset).normalize();
+      const prevToeDir = entry.prevToeDirWorld?.[footSide];
+      if (prevToeDir && prevToeDir.lengthSq() > 1e-6) {
+        toeDirWorld = slerpVec(prevToeDir.clone().normalize(), destToeDir, u);
+      }
+    } else if (entry?.targetRoot) {
+      toeDirWorld = rotateIntoDestination(toeOffset).normalize();
+    }
+    const toe = ankle.clone().addScaledVector(toeDirWorld, FOOT_LENGTH);
     const hip = solver.worldPosition(`${boneSide(footSide)}UpLeg`, new THREE.Vector3());
     const airbornePole = () => {
       const axis = new THREE.Vector3().subVectors(ankle, hip).normalize();
@@ -768,28 +815,33 @@ export function armTargetsAt(input: StudentPoseInput, progress: number): ArmTarg
   const p = clamp01(progress);
   const side = input.techniqueSide;
   const offSide = otherSide(side);
+  const pack = (technique: ArmTarget, off: ArmTarget): ArmTargets => ({
+    technique,
+    off,
+    left: side === 'left' ? technique : off,
+    right: side === 'right' ? technique : off,
+  });
 
   if (input.actionType === 'punch') {
     const mix = powerCurve(p, 0.55);
-    return {
-      technique: lerpArm(hipChamber(side), punchFinish(side), mix),
+    return pack(
+      lerpArm(hipChamber(side), punchFinish(side), mix),
       // The reaction fist pulls back to the hip as the punch lands.
-      off: lerpArm(pullIn(offSide), hipChamber(offSide), powerCurve(p, 0.35, 0.15)),
-    };
+      lerpArm(pullIn(offSide), hipChamber(offSide), powerCurve(p, 0.35, 0.15))
+    );
   }
 
   if (input.actionType === 'block') {
     const { chamber, finish } = blockTargets(input.blockHeight ?? 'low', side);
     const mix = powerCurve(p, 0.5, 0.3);
-    return {
-      technique: sweepArm(chamber, finish, mix),
+    return pack(
+      sweepArm(chamber, finish, mix),
       // A low block's other hand travels too — in front of the hips, then onto
       // the ribs. The other blocks just hold a hip chamber.
-      off:
-        (input.blockHeight ?? 'low') === 'low'
-          ? lerpArm(crossHip(offSide), ribGuard(offSide), mix)
-          : hipChamber(offSide),
-    };
+      (input.blockHeight ?? 'low') === 'low'
+        ? lerpArm(crossHip(offSide), ribGuard(offSide), mix)
+        : hipChamber(offSide)
+    );
   }
 
   if (input.actionType === 'kick') {
@@ -797,15 +849,15 @@ export function armTargetsAt(input: StudentPoseInput, progress: number): ArmTarg
     const punchMix =
       p <= KICK_PUNCH_START ? 0 : powerCurve((p - KICK_PUNCH_START) / (1 - KICK_PUNCH_START), 0.5);
     const chamberMix =
-      p <= 0.78 ? 0 : smoothstep((p - 0.78) / (1 - 0.78));
-    return {
-      technique: lerpArm(guardArm(side), punchFinish(side), punchMix),
-      off: lerpArm(guardArm(offSide), hipChamber(offSide), chamberMix),
-    };
+      p <= KICK_PHASE.impactEnd ? 0 : smoothstep((p - KICK_PHASE.impactEnd) / (1 - KICK_PHASE.impactEnd));
+    return pack(
+      lerpArm(guardArm(side), punchFinish(side), punchMix),
+      lerpArm(guardArm(offSide), hipChamber(offSide), chamberMix)
+    );
   }
 
   // 'ready' and anything else: both fists hanging in front of the abdomen.
-  return { technique: readyArm(side), off: readyArm(offSide) };
+  return pack(readyArm(side), readyArm(offSide));
 }
 
 function applyArms(
@@ -910,12 +962,13 @@ function applyArms(
   };
 
   const current = armTargetsAt(input, p);
-  // Across a boundary, the arms travel from where the last step left them into
-  // the technique the current step is already performing.
+  // Across a boundary, blend each physical arm (left→left, right→right) from
+  // where the previous step actually left it, never swapping sides when the
+  // active technique hand alternates.
   const entry = input.entry;
   const prev = entry?.prevArms;
-  place(input.techniqueSide, prev?.technique ?? current.technique, current.technique, u);
-  place(otherSide(input.techniqueSide), prev?.off ?? current.off, current.off, u);
+  place('left', prev?.left ?? current.left, current.left, u);
+  place('right', prev?.right ?? current.right, current.right, u);
 }
 
 /** Exposed for tests: the stance table is part of the pose contract. */

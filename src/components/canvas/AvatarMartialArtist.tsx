@@ -44,18 +44,7 @@ function applyKukkiwonFists(bones: Map<string, THREE.Bone>) {
 }
 
 export const AvatarMartialArtist = () => {
-  const currentForm = usePlayerStore((s) => s.currentForm);
-  const currentStepIndex = usePlayerStore((s) => s.currentStepIndex);
-  const isPlaying = usePlayerStore((s) => s.isPlaying);
-  const progress = usePlayerStore((s) => s.progress);
-  const setProgress = usePlayerStore((s) => s.setProgress);
-  const nextStep = usePlayerStore((s) => s.nextStep);
-  const isLoopingStep = usePlayerStore((s) => s.isLoopingStep);
-  const playbackSpeed = usePlayerStore((s) => s.playbackSpeed);
   const isMirrorMode = usePlayerStore((s) => s.isMirrorMode);
-
-
-  const currentStep = currentForm.steps[currentStepIndex];
 
   // Load authentic martial artist sensei model
   const gltf = useGLTF('/models/sensei.glb');
@@ -118,16 +107,15 @@ export const AvatarMartialArtist = () => {
   // ── Step-boundary transition state ──────────────────────────────────────
   const prevStepIndexRef = useRef<number>(-1);
   const entryRef = useRef<TransitionEntry | null>(null);
-  const entryStartRef = useRef<number>(0);
+  const lastPoseInputRef = useRef<ReturnType<typeof studentPoseInputForStep> | null>(null);
   /**
    * Presents the step-boundary transition to a user who is *not* playing.
    * `goToStep`/`nextStep` reset progress to 0 and leave `isPlaying` false, so
-   * without this the avatar freezes at the previous stance (blend weight 0) and
-   * the movement only appears once playback starts — which reads as a teleport.
-   * Arming a short scripted 0→1 run makes the stride/turn visible on navigation.
+   * without this the avatar freezes at the previous stance (blend weight 0).
+   * Arming a smooth delta-driven 0→1 run makes the glide visible on navigation.
    */
-  const stepInRef = useRef<{ startT: number; durMs: number } | null>(null);
-  const STEP_IN_MS = 800;
+  const stepInRef = useRef<{ elapsedSec: number; durSec: number } | null>(null);
+  const STEP_IN_BASE_SEC = 1.25;
 
   /** Signed shortest-path yaw difference in degrees, matching lerpAngle. */
   const shortestYawDeltaDeg = (a: number, b: number): number => ((b - a + 540) % 360) - 180;
@@ -140,155 +128,159 @@ export const AvatarMartialArtist = () => {
     return a + d * t;
   };
 
-  // Frame ticker: drive playback, stances, and authentic martial arts mechanics
-  useFrame((_, delta) => {
-    /**
-     * `goToStep`/`nextStep` reset progress to 0, but the zustand update lands
-     * after this frame's closure — so one frame would still pose the NEW step at
-     * the OLD progress (1.0 = its finished pose) before the entry blend took
-     * over. Measured as a 1.29 m foot flash on the kick steps. Pin it to 0.
-     */
-    const stepChangedThisFrame = prevStepIndexRef.current !== currentStepIndex;
-    const pEffective = stepChangedThisFrame ? 0 : progress;
+  // Frame ticker: drive playback, stances, and smooth martial arts gliding
+  useFrame((_, rawDelta) => {
+    // Cap delta so tab switches or frame hiccups never cause sudden jumps.
+    const delta = Math.min(rawDelta, 0.05);
 
-    // 0. Navigating steps while paused arms a scripted stride into the new
-    //    stance so the movement is always visible (see stepInRef).
-    if (
-      prevStepIndexRef.current >= 0 &&
-      prevStepIndexRef.current !== currentStepIndex &&
-      !isPlaying
-    ) {
-      stepInRef.current = { startT: performance.now(), durMs: STEP_IN_MS };
-    }
+    // Read LIVE Zustand state (not stale React render closures) so step changes
+    // and progress updates stay frame-exact with zero 1-frame teleport flashes.
+    const state = usePlayerStore.getState();
+    const form = state.currentForm;
+    let stepIndex = state.currentStepIndex;
+    let step = form.steps[stepIndex];
+    let pLive = state.progress;
+    const playing = state.isPlaying;
+    const speed = state.playbackSpeed;
+    const looping = state.isLoopingStep;
 
-    // 1. Playback progress ticker
-    if (isPlaying && currentStep) {
-      stepInRef.current = null; // manual playback owns progress
-      const stepDuration = Math.max(1.0, currentStep.endTime - currentStep.startTime);
-      const newProgress = progress + (delta * playbackSpeed) / stepDuration;
-
-      if (newProgress >= 1.0) {
-        if (isLoopingStep) {
-          setProgress(0);
-        } else if (currentStepIndex < currentForm.steps.length - 1) {
-          nextStep();
-        } else {
-          setProgress(1.0);
-          usePlayerStore.getState().pause();
-        }
-      } else {
-        setProgress(newProgress);
-      }
-    } else if (stepInRef.current && currentStep) {
-      // Paused step-in: one-shot 0 → 1 run, then hold the finished stance.
-      const { startT, durMs } = stepInRef.current;
-      const t = (performance.now() - startT) / durMs;
-      if (t >= 1) {
-        setProgress(1);
-        stepInRef.current = null;
-      } else {
-        setProgress(t);
-      }
-    }
-
-    if (!rootGroupRef.current || !currentStep) return;
+    if (!rootGroupRef.current || !step) return;
     const bones = bonesRef.current;
     const solver = solverRef.current;
     if (!solver || bones.size === 0) return;
+    const root = rootGroupRef.current;
 
-    // ── Detect step change and snapshot previous finish for transition ────
-    if (prevStepIndexRef.current !== currentStepIndex && currentStepIndex > 0) {
-      const prevStep = currentForm.steps[currentStepIndex - 1];
-      if (prevStep) {
-        // Snapshot the previous step's finish pose: place root at prev marks,
-        // solve at p=1, read world ankle positions.
-        const root = rootGroupRef.current;
-        const savedPos = root.position.clone();
-        const savedRot = root.rotation.y;
-        const [pfx, pfz] = prevStep.floorPosition;
-        root.position.set(pfx * 0.75, 0, pfz * 0.75);
-        root.rotation.y = (prevStep.bodyRotationY * Math.PI) / 180;
-        root.updateMatrixWorld(true);
-        const prevInput = studentPoseInputForStep(prevStep, 1);
-        applyStudentPose(solver, prevInput);
-        const leftAnkle = solver.worldPosition('LeftFoot', new THREE.Vector3());
-        const rightAnkle = solver.worldPosition('RightFoot', new THREE.Vector3());
-        const prevArms = armTargetsAt(prevInput, 1);
-        // Restore root to saved state (will be re-set below).
-        root.position.copy(savedPos);
-        root.rotation.y = savedRot;
-        // Measured finish state: the same formulas applyStudentPose uses, read
-        // back out — not a guess. (A hard-coded yaw/drop snapped the torso at
-        // every boundary; measured 0.22 m hand jumps.)
-        const finish = finishStanceState(prevInput, 1);
-        entryRef.current = {
-          prevAnkleWorld: { left: leftAnkle, right: rightAnkle },
-          prevPelvisDrop: finish.pelvisDrop,
-          prevTorsoYawDeg: finish.torsoYawDeg,
-          prevArms,
-          window: 0.55, // transition dominates the step; technique executes in the remainder
-          // Footwork and head lead for this boundary: a turn-out from jumbi keeps
-          // both feet on the mat (lead sweeps, support pivots) and looks first.
-          footTravel: footTravelForStep(prevStep, currentStep),
-          facingDeltaDeg: shortestYawDeltaDeg(prevStep.bodyRotationY, currentStep.bodyRotationY),
-          // Where this step's root ends up: the fixed frame a transitioning
-          // foot's destination is measured in.
-          targetRoot: new THREE.Matrix4()
-            .makeRotationY((currentStep.bodyRotationY * Math.PI) / 180)
-            .setPosition(currentStep.floorPosition[0] * 0.75, 0, currentStep.floorPosition[1] * 0.75),
-        };
-        entryStartRef.current = 0;
+    // 1. Advance playback / paused step-in smoothly before posing this frame.
+    if (playing) {
+      stepInRef.current = null;
+      const stepDuration = Math.max(1.2, step.endTime - step.startTime);
+      const nextP = pLive + (delta * speed) / stepDuration;
+      if (nextP >= 1.0) {
+        if (looping) {
+          pLive = 0;
+          state.setProgress(0);
+        } else if (stepIndex < form.steps.length - 1) {
+          // Advance step cleanly right now so the transition snapshot happens
+          // on this exact frame with p=0 (zero 1-frame stall or snap).
+          state.nextStep();
+          stepIndex = stepIndex + 1;
+          step = form.steps[stepIndex];
+          pLive = 0;
+        } else {
+          pLive = 1.0;
+          state.setProgress(1.0);
+          state.pause();
+        }
+      } else {
+        pLive = nextP;
+        state.setProgress(nextP);
+      }
+    } else if (prevStepIndexRef.current >= 0 && prevStepIndexRef.current !== stepIndex) {
+      // User clicked Next / Prev / Step scrubber while paused: glide smoothly.
+      stepInRef.current = {
+        elapsedSec: 0,
+        durSec: STEP_IN_BASE_SEC / Math.max(0.25, speed),
+      };
+      pLive = 0;
+    } else if (stepInRef.current) {
+      stepInRef.current.elapsedSec += delta;
+      const t = Math.min(1, stepInRef.current.elapsedSec / stepInRef.current.durSec);
+      pLive = t;
+      state.setProgress(t);
+      if (t >= 1) {
+        stepInRef.current = null;
       }
     }
-    // Clear entry after the window has elapsed
-    if (entryRef.current && pEffective >= entryRef.current.window) {
-      entryRef.current = null;
-    }
-    // Also clear if we're looping the same step (no transition needed)
-    if (isLoopingStep && prevStepIndexRef.current === currentStepIndex) {
-      entryRef.current = null;
-    }
-    prevStepIndexRef.current = currentStepIndex;
 
-    // 2. Root positioning: progress-driven during transition, lerp after.
-    const [floorX, floorZ] = currentStep.floorPosition;
+    const stepChangedThisFrame = prevStepIndexRef.current !== stepIndex;
+
+    // ── Detect step change and snapshot the LIVE current pose for gliding ──
+    if (stepChangedThisFrame) {
+      if (prevStepIndexRef.current >= 0) {
+        const prevStep = form.steps[prevStepIndexRef.current];
+        if (prevStep) {
+          // Use the avatar's ACTUAL current world transform and skeleton state
+          // so forward, backward, and arbitrary step jumps glide from where the
+          // character really stands (never teleporting to currentStepIndex - 1).
+          root.updateMatrixWorld(true);
+          const leftAnkle = solver.worldPosition('LeftFoot', new THREE.Vector3());
+          const rightAnkle = solver.worldPosition('RightFoot', new THREE.Vector3());
+          const leftToe = solver.worldPosition('LeftToeBase', new THREE.Vector3()).sub(leftAnkle).normalize();
+          const rightToe = solver.worldPosition('RightToeBase', new THREE.Vector3()).sub(rightAnkle).normalize();
+
+          const prevInput = lastPoseInputRef.current ?? studentPoseInputForStep(prevStep, 1);
+          const prevArms = armTargetsAt(prevInput, prevInput.progress);
+          const finish = finishStanceState(prevInput, prevInput.progress);
+          const prevRootPos = root.position.clone();
+          const prevRootRotY = root.rotation.y;
+          const prevYawDeg = THREE.MathUtils.radToDeg(prevRootRotY);
+
+          entryRef.current = {
+            prevAnkleWorld: { left: leftAnkle, right: rightAnkle },
+            prevToeDirWorld: { left: leftToe, right: rightToe },
+            prevPelvisDrop: finish.pelvisDrop,
+            prevTorsoYawDeg: finish.torsoYawDeg,
+            prevArms,
+            window: 0.55,
+            footTravel: footTravelForStep(prevStep, step),
+            facingDeltaDeg: shortestYawDeltaDeg(prevYawDeg, step.bodyRotationY),
+            targetRoot: new THREE.Matrix4()
+              .makeRotationY((step.bodyRotationY * Math.PI) / 180)
+              .setPosition(step.floorPosition[0] * 0.75, 0, step.floorPosition[1] * 0.75),
+            prevRootPos,
+            prevRootRotY,
+          };
+        }
+      } else {
+        // Initial mount: place directly on step 0's mark with no phantom glide.
+        root.position.set(step.floorPosition[0] * 0.75, 0, step.floorPosition[1] * 0.75);
+        root.rotation.y = (step.bodyRotationY * Math.PI) / 180;
+        entryRef.current = null;
+      }
+      prevStepIndexRef.current = stepIndex;
+    }
+
+    const p = THREE.MathUtils.clamp(stepChangedThisFrame ? 0 : pLive, 0, 1);
+
+    // Clear entry once the glide window finishes (or when looping a single step).
+    if (entryRef.current && p >= entryRef.current.window) {
+      entryRef.current = null;
+    }
+    if (looping && !stepChangedThisFrame && p === 0) {
+      entryRef.current = null;
+    }
+
+    // 2. Root positioning: smooth progress-driven glide during entry window.
+    const [floorX, floorZ] = step.floorPosition;
     const targetPos = new THREE.Vector3(floorX * 0.75, 0, floorZ * 0.75);
-    const targetRotY = (currentStep.bodyRotationY * Math.PI) / 180;
+    const targetRotY = (step.bodyRotationY * Math.PI) / 180;
     const entry = entryRef.current;
-    const ENTRY_WINDOW = entry?.window ?? 0.25;
 
-    if (entry && pEffective < ENTRY_WINDOW) {
-      // Progress-driven root: smoothstep from previous marks to current marks.
-      const u = Math.min(1, pEffective / ENTRY_WINDOW);
-      const su = u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u); // smoothstep
-      // Previous root position from the entry snapshot's ankle midpoint
-      // (the root was at prev marks during the snapshot above).
-      const [pfx, pfz] = currentForm.steps[currentStepIndex - 1]?.floorPosition ?? currentStep.floorPosition;
-      const prevPos = new THREE.Vector3(pfx * 0.75, 0, pfz * 0.75);
-      const prevRotY = ((currentForm.steps[currentStepIndex - 1]?.bodyRotationY ?? currentStep.bodyRotationY) * Math.PI) / 180;
-      rootGroupRef.current.position.lerpVectors(prevPos, targetPos, su);
-      rootGroupRef.current.rotation.y = lerpAngle(prevRotY, targetRotY, su);
+    if (entry && p < entry.window) {
+      const u = Math.min(1, p / entry.window);
+      const su = u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u);
+      const prevPos = entry.prevRootPos ?? targetPos;
+      const prevRotY = entry.prevRootRotY ?? targetRotY;
+      root.position.lerpVectors(prevPos, targetPos, su);
+      root.rotation.y = lerpAngle(prevRotY, targetRotY, su);
     } else {
-      // After transition: smooth follow toward target (frame-rate independent).
-      const k = 1 - Math.exp(-3 * delta);
-      rootGroupRef.current.position.lerp(targetPos, k);
-      rootGroupRef.current.rotation.y = lerpAngle(
-        rootGroupRef.current.rotation.y,
-        targetRotY,
-        k
-      );
+      root.position.copy(targetPos);
+      root.rotation.y = targetRotY;
     }
 
-    // 3. Technique progress within this step (0 = chamber, 1 = technique held).
-    const p = THREE.MathUtils.clamp(pEffective, 0, 1);
+    // CRITICAL: sync world matrix BEFORE solving IK so ankles/wrists never solve
+    // against a 1-frame-stale root transform.
+    root.updateMatrixWorld(true);
 
-    const poseInput = studentPoseInputForStep(currentStep, p);
+    // 3. Pose the character for this frame.
+    const poseInput = studentPoseInputForStep(step, p);
     if (entry) {
       poseInput.entry = entry;
     }
     applyStudentPose(solver, poseInput);
+    lastPoseInputRef.current = poseInput;
 
-    // The solver resets every bone to its bind pose, so the clenched fists are
+    // The solver resets every bone to its bind pose, so clenched fists are
     // applied afterwards, on top of the finished pose.
     applyKukkiwonFists(bones);
   });

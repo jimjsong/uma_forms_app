@@ -50,9 +50,13 @@ export function footTravelForStep(
 ): { left: FootTravel; right: FootTravel } {
   const lead = sideFromText(step.stanceEnglish) ?? sideFromText(step.englishTitle) ?? 'left';
   const fromParallel = prevStep.stanceType === 'ready' || prevStep.stanceType === 'charyeot';
-  if (!fromParallel) return { left: 'step', right: 'step' };
-  // The lead foot steps out to the turn; the other pivots where it stands.
-  return lead === 'left' ? { left: 'sweep', right: 'pivot' } : { left: 'pivot', right: 'sweep' };
+  if (fromParallel) {
+    // The lead foot sweeps out into the turn; the support foot pivots on the mat.
+    return lead === 'left' ? { left: 'sweep', right: 'pivot' } : { left: 'pivot', right: 'sweep' };
+  }
+  // Never lift both feet off the mat simultaneously: lead foot glides into the
+  // new stance while the support foot pivots/anchors on the mat.
+  return lead === 'left' ? { left: 'step', right: 'pivot' } : { left: 'pivot', right: 'step' };
 }
 
 export function studentPoseInputForStep(step: PoomsaeStep, progress: number): StudentPoseInput {
