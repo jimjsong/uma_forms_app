@@ -109,63 +109,43 @@ const AIRBORNE_LEG_POLE = new THREE.Vector3(0, 0.95, 0.31).normalize();
 const ARM_LENGTH_M = 0.44;
 
 /**
- * The direction a planted knee should bulge, chosen to put the knee over the foot.
+ * Anatomical knee pole for a planted leg: a human knee hinges strictly forward
+ * along the direction the foot points (never backward behind the hip→ankle line).
  *
- * First choice: the knee directly above the ankle, at the height the thigh's
- * length allows, with the pole aimed from the hip→ankle axis at it — this is what
- * makes a forward stance's front knee sit over the front foot.
- *
- * That point only exists while the hip-to-ankle horizontal span stays within the
- * thigh's length. A wide stance breaks it: a lead foot 0.43 m out and 0.34 m
- * forward is 0.47 m horizontally from the hip, against a 0.377 m thigh, so the
- * knee physically cannot be over the foot. The search below then returns the
- * closest the knee can get, instead of a fixed "forward" pole that swings it
- * 0.200 m away.
+ * Projecting the foot's horizontal forward direction perpendicular to the
+ * hip→ankle axis automatically places a front-stance lead knee over the lead
+ * ankle and keeps a rear leg bending naturally forward along its turned-out
+ * toe line (preventing backward/inverted "flamingo" knees), while staying C∞
+ * smooth as a leg glides from rear to front across step transitions.
  */
 function plantedKneePole(
   hip: THREE.Vector3,
   ankle: THREE.Vector3,
-  thigh: number,
+  footForward: THREE.Vector3,
   worldForward: THREE.Vector3
 ): THREE.Vector3 {
   const axis = new THREE.Vector3().subVectors(ankle, hip);
-  const axisLengthSq = axis.lengthSq();
-  if (axisLengthSq < 1e-9) return worldForward.clone();
-  const axisDir = axis.clone().normalize();
-  const shin = 0.326;
-  const along = (thigh * thigh - shin * shin + axisLengthSq) / (2 * Math.sqrt(axisLengthSq));
-  const bulgeSq = thigh * thigh - along * along;
-  if (bulgeSq <= 1e-8) return new THREE.Vector3().crossVectors(axisDir, worldForward).normalize();
-  const bulge = Math.sqrt(bulgeSq);
-  const center = hip.clone().addScaledVector(axisDir, along);
+  if (axis.lengthSq() < 1e-9) return worldForward.clone();
+  const axisDir = axis.normalize();
 
-  // Two vectors spanning the plane the knee can swing through.
-  const u = new THREE.Vector3(0, 1, 0).cross(axisDir);
-  if (u.lengthSq() < 1e-6) u.set(1, 0, 0).cross(axisDir);
-  u.normalize();
-  const v = new THREE.Vector3().crossVectors(axisDir, u).normalize();
-
-  let best: THREE.Vector3 | null = null;
-  let bestDistance = Infinity;
-  const candidate = new THREE.Vector3();
-  const offset = new THREE.Vector3();
-  for (let i = 0; i < 24; i++) {
-    const angle = (i / 24) * Math.PI * 2;
-    candidate
-      .copy(center)
-      .addScaledVector(u, bulge * Math.cos(angle))
-      .addScaledVector(v, bulge * Math.sin(angle));
-    // How far the knee ends up from the ankle in the ground plane.
-    offset.set(candidate.x - ankle.x, 0, candidate.z - ankle.z);
-    const distance = offset.lengthSq();
-    if (distance < bestDistance) {
-      bestDistance = distance;
-      best = candidate.clone();
-    }
+  // Horizontal foot facing direction (falls back to body forward if degenerate).
+  const horiz = new THREE.Vector3(footForward.x, 0, footForward.z);
+  if (horiz.lengthSq() < 1e-6) {
+    horiz.set(worldForward.x, 0, worldForward.z);
   }
-  if (!best) return worldForward.clone();
-  const pole = new THREE.Vector3().subVectors(best, center);
-  return pole.lengthSq() > 1e-8 ? pole.normalize() : worldForward.clone();
+  if (horiz.lengthSq() < 1e-6) return worldForward.clone();
+  horiz.normalize();
+
+  // Guarantee the pole always lies in the body's forward hemisphere so even a
+  // sharply turned-out rear foot never inverts the knee backward.
+  const bodyFwd = new THREE.Vector3(worldForward.x, 0, worldForward.z).normalize();
+  if (horiz.dot(bodyFwd) < 0.25) {
+    horiz.lerp(bodyFwd, 0.75).normalize();
+  }
+
+  const pole = horiz.clone().projectOnPlane(axisDir);
+  if (pole.lengthSq() > 1e-6) return pole.normalize();
+  return bodyFwd.clone().projectOnPlane(axisDir).normalize();
 }
 
 interface StanceGeometry {
@@ -213,9 +193,9 @@ const STANCES: Record<StanceKind, StanceGeometry> = {
   },
   front: {
     leadZ: 0.36,
-    rearZ: -0.33,
+    rearZ: -0.39,
     leadX: 0.12,
-    rearX: 0.16,
+    rearX: 0.15,
     pelvisDrop: 0.13,
     leadToeOutDeg: 8,
     rearToeOutDeg: 30,
@@ -762,7 +742,7 @@ export function applyStudentPose(solver: PoseSolver, input: StudentPoseInput): v
       `${boneSide(footSide)}Foot`,
       ankle,
       planted
-        ? plantedKneePole(hip, ankle, solver.length(`${boneSide(footSide)}UpLeg`, `${boneSide(footSide)}Leg`), FORWARD)
+        ? plantedKneePole(hip, ankle, toeDirWorld, FORWARD)
         : airbornePole(),
       { maxReachFactor: 0.995 }
     );

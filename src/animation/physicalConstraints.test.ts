@@ -225,6 +225,53 @@ describe('physical constraints', () => {
     expect(violations.length, `feet below the floor:\n  ${violations.slice(0, 8).join('\n  ')}`).toBe(0);
   });
 
+  it('keeps every knee bending anatomically forward (never backward behind the hip-ankle line)', () => {
+    const violations: string[] = [];
+    for (const form of FORMS_CATALOG) {
+      form.steps.forEach((step, stepIndex) => {
+        for (let sample = 0; sample <= 50; sample++) {
+          const p = sample / 50;
+          solver.resetToRest();
+          rig.root.position.set(0, 0, 0);
+          rig.root.rotation.set(0, 0, 0);
+          rig.root.updateMatrixWorld(true);
+          applyStudentPose(solver, studentPoseInputForStep(step, p));
+          rig.root.updateMatrixWorld(true);
+
+          // Body forward vector (+Z in root frame when root rotation is 0).
+          const bodyFwd = new THREE.Vector3(0, 0, 1);
+          for (const side of ['Left', 'Right'] as const) {
+            const hip = solver.worldPosition(`${side}UpLeg`, new THREE.Vector3());
+            const knee = solver.worldPosition(`${side}Leg`, new THREE.Vector3());
+            const ankle = solver.worldPosition(`${side}Foot`, new THREE.Vector3());
+            const axis = ankle.clone().sub(hip);
+            const lenSq = axis.lengthSq();
+            const t = lenSq > 1e-10 ? knee.clone().sub(hip).dot(axis) / lenSq : 0.5;
+            const onAxis = hip.clone().addScaledVector(axis, t);
+            const bulge = knee.clone().sub(onAxis);
+            if (ankle.y < 0.25) {
+              // Planted leg: anatomical knee hinges forward (+Z), never backward (-Z).
+              const forwardBulge = bulge.dot(bodyFwd);
+              if (forwardBulge < -0.005) {
+                violations.push(
+                  `${form.id} step ${stepIndex} p=${p.toFixed(2)} ${side}Leg bends backward (forwardBulge=${forwardBulge.toFixed(3)} m)`
+                );
+              }
+            } else if (ankle.y > hip.y) {
+              // High kick leg above hip: anatomical knee hinges upward (+Y), never hyperextending downward.
+              if (bulge.y < -0.005) {
+                violations.push(
+                  `${form.id} step ${stepIndex} p=${p.toFixed(2)} ${side}Leg bends inverted mid-kick (upBulge=${bulge.y.toFixed(3)} m)`
+                );
+              }
+            }
+          }
+        }
+      });
+    }
+    expect(violations, `backward-bending knees:\n  ${violations.slice(0, 10).join('\n  ')}`).toEqual([]);
+  });
+
   it('keeps the limb clearance margin consistent with the modelled limb radius', () => {
     expect(LIMB_RADIUS).toBeGreaterThan(0.03);
   });
