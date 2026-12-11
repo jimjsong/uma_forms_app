@@ -412,13 +412,13 @@ function crossHip(side: TechniqueSide): ArmTarget {
  */
 function ribGuard(side: TechniqueSide): ArmTarget {
   const s = sideSign(side);
-  const delta = new THREE.Vector3(0.03 * s, -0.265, 0.05);
+  const delta = new THREE.Vector3(0.03 * s, -0.19, 0.055);
   const length = delta.length();
   const direction = delta.clone().normalize();
   return {
-    wrist: [0.26 * s, 1.03, -0.02],
+    wrist: [0.26 * s, 1.11, -0.02],
     reach: { direction: [direction.x, direction.y, direction.z], length },
-    pole: [0.55 * s, -0.35, -0.75],
+    pole: [0.55 * s, -0.25, -0.8],
     rollUp: [0, -1, 0], // back of hand facing downward (palm up)
   };
 }
