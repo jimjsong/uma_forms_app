@@ -147,8 +147,8 @@ describe('ready stance (jumbi)', () => {
     // over the lead foot — see stanceOverride on step 1.
     expect(first.stanceType).toBe('front');
     expect(first.stanceOverride?.leadZ).toBeGreaterThan(0.3);
-    // Feet parallel: the toe-out is mirrored per side, so "parallel" means the
-    // two values have opposite signs.
-    expect(first.stanceOverride?.leadToeOutDeg).toBe(-(first.stanceOverride?.rearToeOutDeg ?? 0));
+    // Feet parallel and facing forward.
+    expect(first.stanceOverride?.leadToeOutDeg ?? 0).toBe(0);
+    expect(first.stanceOverride?.rearToeOutDeg ?? 0).toBe(0);
   });
 });

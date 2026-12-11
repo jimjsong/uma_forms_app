@@ -44,36 +44,19 @@ export const TAEGEUK_IL_JANG: Poomsae = {
       kiahp: false,
       startTime: 0.0,
       endTime: 2.2,
-      // Mark places the pelvis so the pivoting right foot never leaves its spot:
-      // the rear ankle at world (0.171, -0.160) + the stance's rear offset.
-      floorPosition: [0.368, -0.213],
+      // Mark places the pelvis so the pivoting right foot stays anchored on its Jumbi spot
+      // (-0.23, 0) while the left foot sweeps into the shoulder-width forward stance.
+      floorPosition: [0.227, -0.307],
       bodyRotationY: 90,
       stanceType: 'front',
-      // Forward stance (앞굽이 서기), tuned for this movement: long enough that the
-      // left leg reaches about a block further out, pelvis dropped 0.167 m so the
-      // thigh puts the knee directly over the ankle.
-      // Feet parallel: the toe-out is mirrored per side, so the rear foot needs
-      // the opposite sign to point the same way as the lead foot (both +15° of
-      // body yaw makes the left foot turn left and the right foot turn right,
-      // which fanned them 30° apart).
       stanceOverride: {
-        // leadZ 0.34 with the pelvis 0.203 m down is the deepest set-up that still
-        // puts the thigh (0.377 m) over the ankle; rearZ 0.505 is exactly what the
-        // rear leg (0.703 m) reaches with the hip at 0.586 — a straight rear leg.
-        // Lead foot half a mat block (0.155 m) out to the practitioner's left of
-        // the original 0.12 m mark, giving 0.275. Half a block is also what the
-        // geometry allows here: the knee can sit over the foot only while the
-        // hip-to-ankle horizontal span stays within the 0.377 m thigh, and a full
-        // block out (0.43 m) pushed that span to 0.47 m and swung the knee 0.151 m
-        // off the foot no matter where the pelvis went.
-        leadX: 0.275,
-        leadZ: 0.34,
-        rearZ: -0.505,
-        pelvisDrop: 0.231,
-        // Heels kicked out: both feet turned out 25°, mirrored per side so they
-        // stay parallel with each other.
-        leadToeOutDeg: 25,
-        rearToeOutDeg: -25,
+        leadX: 0.23,
+        rearX: 0.23,
+        leadZ: 0.35,
+        rearZ: -0.4,
+        pelvisDrop: 0.15,
+        leadToeOutDeg: 0,
+        rearToeOutDeg: 0,
         torsoYawDeg: 0
       },
       actionType: 'block'
@@ -113,7 +96,7 @@ export const TAEGEUK_IL_JANG: Poomsae = {
       kiahp: false,
       startTime: 4.2,
       endTime: 6.4,
-      floorPosition: [1.16, 0],
+      floorPosition: [1.15, 0],
       bodyRotationY: -90,
       stanceType: 'walking',
       actionType: 'block'

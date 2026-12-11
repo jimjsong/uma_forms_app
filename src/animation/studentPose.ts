@@ -192,13 +192,15 @@ const STANCES: Record<StanceKind, StanceGeometry> = {
     torsoYawDeg: 8,
   },
   front: {
-    leadZ: 0.36,
-    rearZ: -0.39,
-    leadX: 0.12,
-    rearX: 0.15,
-    pelvisDrop: 0.13,
-    leadToeOutDeg: 8,
-    rearToeOutDeg: 30,
+    leadZ: 0.35,
+    rearZ: -0.4,
+    // Shoulder-width apart (0.46 m total, matching rig's 0.459 m shoulders),
+    // with both feet parallel and facing straight forward.
+    leadX: 0.23,
+    rearX: 0.23,
+    pelvisDrop: 0.15,
+    leadToeOutDeg: 0,
+    rearToeOutDeg: 0,
     torsoYawDeg: 0,
   },
 };

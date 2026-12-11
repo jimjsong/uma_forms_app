@@ -94,6 +94,31 @@ describe('student poses: stances stand on the floor, the right way round', () =>
     expect(frontRear.height).toBeCloseTo(ANKLE_HEIGHT, 2);
   });
 
+  it('keeps left and right forward stances shoulder-width apart with parallel forward-facing feet', () => {
+    for (const side of ['left', 'right'] as const) {
+      const { solver } = setup();
+      applyStudentPose(solver, pose({ stanceKind: 'front', stanceLead: side, techniqueSide: side, progress: 1 }));
+      const shoulderSpan = Math.abs(
+        solver.worldPosition('LeftArm').x - solver.worldPosition('RightArm').x
+      );
+      const lAnkle = solver.worldPosition('LeftFoot');
+      const rAnkle = solver.worldPosition('RightFoot');
+      const footSpan = Math.abs(lAnkle.x - rAnkle.x);
+      expect(Math.abs(footSpan - shoulderSpan)).toBeLessThan(0.04);
+
+      for (const foot of ['Left', 'Right'] as const) {
+        const ankle = solver.worldPosition(`${foot}Foot`);
+        const toe = solver.worldPosition(`${foot}ToeBase`);
+        const dir = toe.clone().sub(ankle);
+        dir.y = 0;
+        dir.normalize();
+        // Facing straight forward (+Z) with negligible lateral turn-out.
+        expect(Math.abs(dir.x)).toBeLessThan(0.08);
+        expect(dir.z).toBeGreaterThan(0.98);
+      }
+    }
+  });
+
   it('mirrors correctly when the lead foot changes sides', () => {
     const { solver: leftSolver } = setup();
     applyStudentPose(leftSolver, pose({ stanceLead: 'left', techniqueSide: 'left' }));
