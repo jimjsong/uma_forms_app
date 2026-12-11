@@ -91,14 +91,14 @@ const FLAT_FOOT_OFFSET = new THREE.Vector3(0, -0.086, 0.151);
 const FOOT_LENGTH = FLAT_FOOT_OFFSET.length();
 
 /** Where the front snap kick's phases fall, in step progress. */
-export const KICK_PHASE = { chamberEnd: 0.4, impactEnd: 0.62 };
+export const KICK_PHASE = { chamberEnd: 0.36, impactEnd: 0.58 };
 
 /**
- * Knee pole for a leg that is off the mat: forward and slightly down, stable
- * through the whole kick. A "closest point to the ankle" search flips sides
- * mid-snap and jumped the knee 0.475 m in a single frame.
+ * Knee pole for an airborne kicking leg: up and forward so the knee leads the
+ * front snap kick cleanly through chamber, full chest-height extension, and
+ * re-chamber without ever approaching collinearity with the hip→ankle axis.
  */
-const AIRBORNE_LEG_POLE = new THREE.Vector3(0, 0.95, 0.31).normalize();
+const AIRBORNE_LEG_POLE = new THREE.Vector3(0, 0.82, 0.57).normalize();
 
 /**
  * Shoulder → wrist reach, measured on this rig: humerus 0.181 + forearm 0.259.
@@ -549,8 +549,11 @@ export function kickFootTarget(p: number, side: TechniqueSide, stance: StanceGeo
     .applyAxisAngle(UP, THREE.MathUtils.degToRad(stance.leadToeOutDeg) * s)
     .normalize();
   const rest = legReach([stance.leadX * s, ANKLE_HEIGHT, stance.leadZ], hipY, [flatToe.x, flatToe.y, flatToe.z], s);
-  const chamber = legReach([0.09 * s, 0.575, 0.175], hipY, [0, -0.5, 0.87], s);
-  const impact = legReach([0.09 * s, 0.95, 0.58], hipY, [-0.36 * s, 0.15, 0.92], s);
+  // Textbook Ap-Chagi chamber: knee raised cleanly above hip height (y ≈ 0.85, z ≈ 0.35),
+  // shin hanging nearly vertically underneath (~57° knee bend, toes pointing down-forward).
+  const chamber = legReach([0.09 * s, 0.53, 0.28], hipY, [0, -0.65, 0.76], s);
+  // Crisp chest-height snap extension (~160° knee angle, toes straight along target line).
+  const impact = legReach([0.09 * s, 0.95, 0.65], hipY, [0, 0.15, 0.99], s);
 
   const mix = (a: LegReach, b: LegReach, t: number): LegReach => ({
     dir: slerpVec(a.dir, b.dir, t),
@@ -559,12 +562,13 @@ export function kickFootTarget(p: number, side: TechniqueSide, stance: StanceGeo
   });
 
   let phase: LegReach;
-  if (p < 0.2) phase = mix(rest, chamber, smoothstep(p / 0.2));
+  if (p < 0.26) phase = mix(rest, chamber, smoothstep(p / 0.26));
   else if (p < KICK_PHASE.chamberEnd) phase = chamber;
   else if (p < KICK_PHASE.impactEnd)
     phase = mix(chamber, impact, smoothstep((p - KICK_PHASE.chamberEnd) / (KICK_PHASE.impactEnd - KICK_PHASE.chamberEnd)));
-  else if (p < 0.78) phase = mix(impact, chamber, smoothstep((p - KICK_PHASE.impactEnd) / (0.78 - KICK_PHASE.impactEnd)));
-  else phase = mix(chamber, rest, smoothstep((p - 0.78) / 0.22));
+  else if (p < 0.74) phase = mix(impact, chamber, smoothstep((p - KICK_PHASE.impactEnd) / (0.74 - KICK_PHASE.impactEnd)));
+  else if (p < 0.9) phase = mix(chamber, rest, smoothstep((p - 0.74) / 0.16));
+  else phase = rest;
 
   const hip = new THREE.Vector3(ANKLE_REST_X * s, hipY, 0);
   const ankle = hip.addScaledVector(phase.dir, phase.reach);
@@ -704,8 +708,14 @@ export function applyStudentPose(solver: PoseSolver, input: StudentPoseInput): v
   const plantFoot = (footSide: TechniqueSide, x: number, z: number, toeOutDeg: number, destination?: THREE.Vector3, planted = true) => {
     let ankle = destination ? destination.clone() : destAnkleFor(footSide, x, z);
     if (entry && u < 1) {
+      // For a kicking leg, finish lifting off from the previous rear ankle by the
+      // time the high-knee chamber arrives (p = 0.26) so the foot never drags
+      // behind the body during the snap extension.
+      const blendT = !planted
+        ? smoothstep(clamp01(p / Math.min(entry.window, 0.26)))
+        : u;
       const from = entry.prevAnkleWorld[footSide];
-      const blended = from.clone().lerp(ankle, u);
+      const blended = from.clone().lerp(ankle, blendT);
       if (liftingFoot === footSide) {
         // Low, controlled martial-arts gliding step (max 5.5 cm clearance, never a hop).
         const lift = Math.min(0.055, footTravelDist[footSide] * 0.12);

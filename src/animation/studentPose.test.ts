@@ -291,6 +291,48 @@ describe('student poses: the front kick goes forwards, not backwards', () => {
     expect(fist.height).toBeGreaterThan(1.05);
     expect(fist.height).toBeLessThan(1.4);
   });
+
+  it('executes a clean high-knee chamber, crisp straight snap extension, and re-chamber', () => {
+    const { solver } = setup();
+    const kneeAngleAt = (p: number) => {
+      applyStudentPose(
+        solver,
+        pose({ actionType: 'kick', techniqueSide: 'right', stanceLead: 'right', progress: p })
+      );
+      const hip = solver.worldPosition('RightUpLeg', new THREE.Vector3());
+      const knee = solver.worldPosition('RightLeg', new THREE.Vector3());
+      const ankle = solver.worldPosition('RightFoot', new THREE.Vector3());
+      const u = hip.clone().sub(knee).normalize();
+      const v = ankle.clone().sub(knee).normalize();
+      const angle = THREE.MathUtils.radToDeg(Math.acos(THREE.MathUtils.clamp(u.dot(v), -1, 1)));
+      return {
+        angle,
+        hip: bodyFrame(solver, hip),
+        knee: bodyFrame(solver, knee),
+        ankle: bodyFrame(solver, ankle),
+        toe: bodyFrame(solver, solver.worldPosition('RightToeBase', new THREE.Vector3())),
+      };
+    };
+
+    // 1. High-knee chamber (p=0.30): knee raised above hip, natural folded shin (not crushed).
+    const chamber = kneeAngleAt(0.3);
+    expect(chamber.knee.height).toBeGreaterThan(chamber.hip.height + 0.05);
+    expect(chamber.knee.forward).toBeGreaterThan(0.25);
+    expect(chamber.angle).toBeGreaterThan(45);
+    expect(chamber.angle).toBeLessThan(85);
+
+    // 2. Peak snap extension (p=impactEnd): strong athletic extension without locking, straight foot.
+    const snap = kneeAngleAt(KICK_PHASE.impactEnd);
+    expect(snap.angle).toBeGreaterThan(145);
+    expect(snap.angle).toBeLessThan(174);
+    expect(snap.ankle.height).toBeGreaterThanOrEqual(0.9);
+    expect(Math.abs(snap.toe.lateral - snap.ankle.lateral)).toBeLessThan(0.05);
+
+    // 3. Re-chamber (p=0.73): shin snaps cleanly back under the elevated knee before planting.
+    const rechamber = kneeAngleAt(0.73);
+    expect(rechamber.knee.height).toBeGreaterThan(rechamber.hip.height + 0.03);
+    expect(rechamber.angle).toBeLessThan(85);
+  });
 });
 
 describe('student poses: blocks finish where the textbook says', () => {
