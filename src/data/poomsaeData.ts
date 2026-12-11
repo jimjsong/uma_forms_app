@@ -46,15 +46,15 @@ export const TAEGEUK_IL_JANG: Poomsae = {
       endTime: 2.2,
       // Mark places the pelvis so the pivoting right foot stays anchored on its Jumbi spot
       // (-0.23, 0) while the left foot sweeps into the shoulder-width forward stance.
-      floorPosition: [0.227, -0.307],
+      floorPosition: [0.347, -0.307],
       bodyRotationY: 90,
       stanceType: 'front',
       stanceOverride: {
         leadX: 0.23,
         rearX: 0.23,
-        leadZ: 0.35,
-        rearZ: -0.4,
-        pelvisDrop: 0.15,
+        leadZ: 0.31,
+        rearZ: -0.49,
+        pelvisDrop: 0.22,
         leadToeOutDeg: 0,
         rearToeOutDeg: 0,
         torsoYawDeg: 0
@@ -96,7 +96,7 @@ export const TAEGEUK_IL_JANG: Poomsae = {
       kiahp: false,
       startTime: 4.2,
       endTime: 6.4,
-      floorPosition: [1.15, 0],
+      floorPosition: [1.03, 0],
       bodyRotationY: -90,
       stanceType: 'walking',
       actionType: 'block'

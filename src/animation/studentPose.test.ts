@@ -116,6 +116,20 @@ describe('student poses: stances stand on the floor, the right way round', () =>
         expect(Math.abs(dir.x)).toBeLessThan(0.08);
         expect(dir.z).toBeGreaterThan(0.98);
       }
+
+      // Deep front knee bend (< 125° interior) paired with a strong extended rear leg (> 150°).
+      const leadPrefix = side === 'left' ? 'Left' : 'Right';
+      const rearPrefix = side === 'left' ? 'Right' : 'Left';
+      const kneeAngle = (prefix: 'Left' | 'Right') => {
+        const hip = solver.worldPosition(`${prefix}UpLeg`);
+        const knee = solver.worldPosition(`${prefix}Leg`);
+        const ankle = solver.worldPosition(`${prefix}Foot`);
+        const u = hip.clone().sub(knee).normalize();
+        const v = ankle.clone().sub(knee).normalize();
+        return THREE.MathUtils.radToDeg(Math.acos(THREE.MathUtils.clamp(u.dot(v), -1, 1)));
+      };
+      expect(kneeAngle(leadPrefix)).toBeLessThan(125);
+      expect(kneeAngle(rearPrefix)).toBeGreaterThan(150);
     }
   });
 

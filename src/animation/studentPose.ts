@@ -192,13 +192,14 @@ const STANCES: Record<StanceKind, StanceGeometry> = {
     torsoYawDeg: 8,
   },
   front: {
-    leadZ: 0.35,
-    rearZ: -0.4,
+    leadZ: 0.31,
+    rearZ: -0.49,
     // Shoulder-width apart (0.46 m total, matching rig's 0.459 m shoulders),
+    // deep pelvis drop for a strong front-knee bend (~111° interior) and long straight rear leg (~162°),
     // with both feet parallel and facing straight forward.
     leadX: 0.23,
     rearX: 0.23,
-    pelvisDrop: 0.15,
+    pelvisDrop: 0.22,
     leadToeOutDeg: 0,
     rearToeOutDeg: 0,
     torsoYawDeg: 0,
