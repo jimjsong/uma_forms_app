@@ -450,6 +450,28 @@ describe('student poses: blocks finish where the textbook says', () => {
     expect(Math.abs(Math.abs(punchChamber.lateral) - Math.abs(reaction.lateral))).toBeLessThan(0.045);
   });
 
+  it('keeps shoulders squarely parallel with each other in forward stances', () => {
+    const { solver } = setup();
+    const cases: Array<Partial<StudentPoseInput>> = [
+      { actionType: 'block', blockHeight: 'low', stanceKind: 'front', stanceLead: 'left', techniqueSide: 'left' },
+      { actionType: 'block', blockHeight: 'low', stanceKind: 'front', stanceLead: 'right', techniqueSide: 'right' },
+      { actionType: 'punch', stanceKind: 'front', stanceLead: 'left', techniqueSide: 'left' },
+      { actionType: 'punch', stanceKind: 'front', stanceLead: 'right', techniqueSide: 'right' },
+      { actionType: 'punch', stanceKind: 'front', stanceLead: 'left', techniqueSide: 'right' },
+      { actionType: 'punch', stanceKind: 'front', stanceLead: 'right', techniqueSide: 'left' },
+    ];
+
+    for (const cfg of cases) {
+      for (const progress of [0, 0.5, 1]) {
+        applyStudentPose(solver, pose({ ...cfg, progress }));
+        const leftShoulder = bodyFrame(solver, solver.worldPosition('LeftArm'));
+        const rightShoulder = bodyFrame(solver, solver.worldPosition('RightArm'));
+        // Neither shoulder should sit in front of the other.
+        expect(Math.abs(leftShoulder.forward - rightShoulder.forward)).toBeLessThan(0.015);
+      }
+    }
+  });
+
   it('raises the high block above the head', () => {
     const { solver } = setup();
     applyStudentPose(solver, pose({ actionType: 'block', blockHeight: 'high', progress: 1 }));

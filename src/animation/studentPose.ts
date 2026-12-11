@@ -606,6 +606,9 @@ function stanceFor(input: StudentPoseInput): StanceGeometry {
  */
 function torsoYawFor(input: StudentPoseInput, p: number, s: number): number {
   const stance = stanceFor(input);
+  // Forward stance keeps the shoulders squarely parallel with each other
+  // (neither shoulder pushed ahead of the other, across both blocks and punches).
+  if (input.stanceKind === 'front') return stance.torsoYawDeg * s;
   // Hip rotation *into* the punch: the punching shoulder travels forward, which
   // is also what carries the fist past the centre line (a positive world-Y yaw
   // drives the other shoulder forward, so the side sign is negated here).
