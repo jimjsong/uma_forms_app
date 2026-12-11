@@ -113,7 +113,7 @@ export const TAEGEUK_IL_JANG: Poomsae = {
       kiahp: false,
       startTime: 4.2,
       endTime: 6.4,
-      floorPosition: [1, 0],
+      floorPosition: [1.36, 0],
       bodyRotationY: -90,
       stanceType: 'walking',
       actionType: 'block'
@@ -233,7 +233,7 @@ export const TAEGEUK_IL_JANG: Poomsae = {
       kiahp: false,
       startTime: 16.8,
       endTime: 19.0,
-      floorPosition: [-1, 1],
+      floorPosition: [-1.36, 1],
       bodyRotationY: 90,
       stanceType: 'walking',
       actionType: 'block'
@@ -353,7 +353,7 @@ export const TAEGEUK_IL_JANG: Poomsae = {
       kiahp: false,
       startTime: 30.0,
       endTime: 32.2,
-      floorPosition: [1, 2],
+      floorPosition: [1.36, 2],
       bodyRotationY: -90,
       stanceType: 'walking',
       actionType: 'block'

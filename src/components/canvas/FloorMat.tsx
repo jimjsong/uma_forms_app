@@ -1,9 +1,14 @@
 import { useMemo } from 'react';
 import * as THREE from 'three';
 import { usePlayerStore } from '../../store/usePlayerStore';
+import { STANCE_GEOMETRY } from '../../animation/studentPose';
+import { studentPoseInputForStep } from '../../animation/stepPose';
+
+const FLOOR_SCALE = 0.75;
 
 export const FloorMat = () => {
   const showFootwork = usePlayerStore((s) => s.showFootwork);
+  const isMirrorMode = usePlayerStore((s) => s.isMirrorMode);
   const currentForm = usePlayerStore((s) => s.currentForm);
   const currentStepIndex = usePlayerStore((s) => s.currentStepIndex);
   const currentStep = currentForm.steps[currentStepIndex];
@@ -43,8 +48,33 @@ export const FloorMat = () => {
     return texture;
   }, []);
 
-  // Floor target coordinates
-  const [targetX, targetZ] = currentStep ? currentStep.floorPosition : [0, 0];
+  // Floor target coordinates (scaled identically to AvatarMartialArtist & CameraController)
+  const [rawX, rawZ] = currentStep ? currentStep.floorPosition : [0, 0];
+  const targetX = rawX * FLOOR_SCALE;
+  const targetZ = rawZ * FLOOR_SCALE;
+  const targetRotY = currentStep ? THREE.MathUtils.degToRad(currentStep.bodyRotationY) : 0;
+
+  // Compute exact Left & Right foot target marks from the stance geometry so
+  // students see exact stance length, width, and rear-foot toe-out angle.
+  const footMarks = useMemo(() => {
+    if (!currentStep) return null;
+    const poseInput = studentPoseInputForStep(currentStep, 1);
+    const base = STANCE_GEOMETRY[poseInput.stanceKind];
+    const stance = poseInput.stanceOverride ? { ...base, ...poseInput.stanceOverride } : base;
+    const lead = poseInput.stanceLead === 'neutral' ? 'left' : poseInput.stanceLead;
+    const buildMark = (side: 'left' | 'right') => {
+      const sign = side === 'left' ? 1 : -1;
+      const isLead = side === lead;
+      const x = (isLead ? stance.leadX : stance.rearX) * sign;
+      const z = isLead ? stance.leadZ : stance.rearZ;
+      const toeOutRad = THREE.MathUtils.degToRad(isLead ? stance.leadToeOutDeg : stance.rearToeOutDeg) * sign;
+      // Offset slightly toward the ball/midfoot (+0.07 m along toe direction) from the ankle.
+      const cx = x + Math.sin(toeOutRad) * 0.07;
+      const cz = z + Math.cos(toeOutRad) * 0.07;
+      return { cx, cz, toeOutRad, isLead };
+    };
+    return { left: buildMark('left'), right: buildMark('right') };
+  }, [currentStep]);
 
   return (
     <group position={[0, -0.01, 0]}>
@@ -93,39 +123,73 @@ export const FloorMat = () => {
         <meshBasicMaterial color="#fbbf24" opacity={0.9} transparent />
       </mesh>
 
-      {/* Taegeuk Floor Line Blueprint ('王' King Pattern lines) */}
+      {/* Taegeuk Floor Line Blueprint ('王' King Pattern lines aligned to 0.75 m grid) */}
       {showFootwork && (
         <group position={[0, 0.003, 0]}>
-          {/* Top horizontal line */}
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, -1.0]}>
-            <planeGeometry args={[2.2, 0.03]} />
-            <meshBasicMaterial color="#38bdf8" opacity={0.35} transparent />
-          </mesh>
-          {/* Middle horizontal line */}
+          {/* Row 0 (start/return line, z = 0) */}
           <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]}>
-            <planeGeometry args={[2.2, 0.03]} />
+            <planeGeometry args={[3.4, 0.03]} />
             <meshBasicMaterial color="#38bdf8" opacity={0.35} transparent />
           </mesh>
-          {/* Bottom horizontal line */}
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 1.0]}>
-            <planeGeometry args={[2.2, 0.03]} />
+          {/* Row 1 (mid line, z = 0.75) */}
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0.75]}>
+            <planeGeometry args={[3.4, 0.03]} />
             <meshBasicMaterial color="#38bdf8" opacity={0.35} transparent />
           </mesh>
-          {/* Center vertical trunk line */}
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]}>
-            <planeGeometry args={[0.03, 2.2]} />
+          {/* Row 2 (far line, z = 1.50) */}
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 1.5]}>
+            <planeGeometry args={[3.4, 0.03]} />
+            <meshBasicMaterial color="#38bdf8" opacity={0.35} transparent />
+          </mesh>
+          {/* Center vertical trunk line (z = 0 to 1.50) */}
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0.75]}>
+            <planeGeometry args={[0.03, 1.7]} />
             <meshBasicMaterial color="#38bdf8" opacity={0.35} transparent />
           </mesh>
 
-          {/* Current Step Target Position Marker Ring */}
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[targetX, 0.004, targetZ]}>
-            <ringGeometry args={[0.26, 0.3, 32]} />
-            <meshBasicMaterial color="#f59e0b" opacity={0.8} transparent />
-          </mesh>
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[targetX, 0.004, targetZ]}>
-            <circleGeometry args={[0.08, 16]} />
-            <meshBasicMaterial color="#f59e0b" opacity={0.9} transparent />
-          </mesh>
+          {/* Current Step Stance Center Ring & Exact Left/Right Foot Target Guides */}
+          <group
+            position={[targetX, 0.004, targetZ]}
+            rotation={[0, targetRotY, 0]}
+            scale={isMirrorMode ? [-1, 1, 1] : [1, 1, 1]}
+          >
+            <mesh rotation={[-Math.PI / 2, 0, 0]}>
+              <ringGeometry args={[0.26, 0.3, 32]} />
+              <meshBasicMaterial color="#f59e0b" opacity={0.55} transparent />
+            </mesh>
+            <mesh rotation={[-Math.PI / 2, 0, 0]}>
+              <circleGeometry args={[0.05, 16]} />
+              <meshBasicMaterial color="#f59e0b" opacity={0.85} transparent />
+            </mesh>
+
+            {footMarks &&
+              ([footMarks.left, footMarks.right] as const).map((mark, idx) => (
+                <group
+                  key={idx}
+                  position={[mark.cx, 0.001, mark.cz]}
+                  rotation={[0, mark.toeOutRad, 0]}
+                >
+                  {/* Foot outline oval scaled to realistic foot proportions (~0.10 m x 0.24 m) */}
+                  <mesh rotation={[-Math.PI / 2, 0, 0]} scale={[0.055, 0.125, 1]}>
+                    <ringGeometry args={[0.78, 1.0, 24]} />
+                    <meshBasicMaterial
+                      color={mark.isLead ? '#38bdf8' : '#fbbf24'}
+                      opacity={0.85}
+                      transparent
+                    />
+                  </mesh>
+                  {/* Toe direction chevron tick */}
+                  <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.0005, 0.105]}>
+                    <circleGeometry args={[0.022, 12]} />
+                    <meshBasicMaterial
+                      color={mark.isLead ? '#38bdf8' : '#fbbf24'}
+                      opacity={0.95}
+                      transparent
+                    />
+                  </mesh>
+                </group>
+              ))}
+          </group>
         </group>
       )}
     </group>

@@ -3,7 +3,11 @@ import { ChevronUp, ChevronDown, Shield, Sparkles, Volume2, Info } from 'lucide-
 import { usePlayerStore } from '../../store/usePlayerStore';
 
 export const StepInfoCard = () => {
-  const [isExpanded, setIsExpanded] = useState(true);
+  // Keep expanded on desktop, start compact on narrow/mobile viewports so the
+  // card never obscures the 3D instructor's head and upper body.
+  const [isExpanded, setIsExpanded] = useState(
+    () => (typeof window === 'undefined' ? true : window.innerWidth >= 640)
+  );
   const currentForm = usePlayerStore((s) => s.currentForm);
   const currentStepIndex = usePlayerStore((s) => s.currentStepIndex);
   const currentStep = currentForm.steps[currentStepIndex];
