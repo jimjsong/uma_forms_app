@@ -437,6 +437,17 @@ describe('student poses: blocks finish where the textbook says', () => {
       .applyQuaternion(solver.worldQuaternion('RightForeArm'))
       .normalize();
     expect(backWorld.y).toBeLessThan(-0.5); // back of hand facing downward (palm up)
+
+    // Mirror symmetry: the chambered left hand in Right Forward Stance punch must
+    // match the chambered right hand height & depth of Left Forward Stance low block.
+    const { solver: punchSolver } = setup();
+    applyStudentPose(
+      punchSolver,
+      pose({ actionType: 'punch', stanceKind: 'front', stanceLead: 'right', techniqueSide: 'right', progress: 1 })
+    );
+    const punchChamber = bodyFrame(punchSolver, punchSolver.worldPosition('LeftHand'));
+    expect(Math.abs(punchChamber.height - reaction.height)).toBeLessThan(0.015);
+    expect(Math.abs(Math.abs(punchChamber.lateral) - Math.abs(reaction.lateral))).toBeLessThan(0.045);
   });
 
   it('raises the high block above the head', () => {

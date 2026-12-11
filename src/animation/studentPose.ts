@@ -325,13 +325,18 @@ const lerpArm = (a: ArmTarget, b: ArmTarget, t: number): ArmTarget => {
 // beyond it is clamped by the IK (which would look like a locked-out arm), so
 // these numbers are the contract that keeps punches and blocks reachable.
 
-/** Fist chambered at its own hip, palm up — the universal "ready" position. */
-function hipChamber(side: TechniqueSide): ArmTarget {
+/**
+ * Fist chambered tightly beside the rib cage, palm up (back of hand down) —
+ * drops with the stance's `pelvisDrop` so Left and Right Forward Stances mirror
+ * `ribGuard` at the exact same rib-cage height (0.19 m below the shoulder)
+ * without drifting into the torso during -31° punch hip rotation.
+ */
+function hipChamber(side: TechniqueSide, pelvisDrop = 0.05): ArmTarget {
   const s = sideSign(side);
   return {
-    wrist: [0.255 * s, 1.03, -0.02],
-    pole: [0.65 * s, -0.35, -0.68],
-    rollUp: [0, -1, 0], // palm up
+    wrist: [0.255 * s, 1.157 - pelvisDrop, -0.02],
+    pole: [0.6 * s, -0.25, -0.76],
+    rollUp: [0, -1, 0], // palm up, back of hand facing downward
   };
 }
 
@@ -810,6 +815,7 @@ export function armTargetsAt(input: StudentPoseInput, progress: number): ArmTarg
   const p = clamp01(progress);
   const side = input.techniqueSide;
   const offSide = otherSide(side);
+  const pelvisDrop = finishStanceState(input, p).pelvisDrop;
   const pack = (technique: ArmTarget, off: ArmTarget): ArmTargets => ({
     technique,
     off,
@@ -820,9 +826,9 @@ export function armTargetsAt(input: StudentPoseInput, progress: number): ArmTarg
   if (input.actionType === 'punch') {
     const mix = powerCurve(p, 0.55);
     return pack(
-      lerpArm(hipChamber(side), punchFinish(side), mix),
-      // The reaction fist pulls back to the hip as the punch lands.
-      lerpArm(pullIn(offSide), hipChamber(offSide), powerCurve(p, 0.35, 0.15))
+      lerpArm(hipChamber(side, pelvisDrop), punchFinish(side), mix),
+      // The reaction fist pulls back to the rib cage as the punch lands.
+      lerpArm(pullIn(offSide), hipChamber(offSide, pelvisDrop), powerCurve(p, 0.35, 0.15))
     );
   }
 
@@ -832,10 +838,10 @@ export function armTargetsAt(input: StudentPoseInput, progress: number): ArmTarg
     return pack(
       sweepArm(chamber, finish, mix),
       // A low block's other hand travels too — in front of the hips, then onto
-      // the ribs. The other blocks just hold a hip chamber.
+      // the ribs. The other blocks hold a rib-height chamber matching pelvisDrop.
       (input.blockHeight ?? 'low') === 'low'
         ? lerpArm(crossHip(offSide), ribGuard(offSide), mix)
-        : hipChamber(offSide)
+        : hipChamber(offSide, pelvisDrop)
     );
   }
 
@@ -847,7 +853,7 @@ export function armTargetsAt(input: StudentPoseInput, progress: number): ArmTarg
       p <= KICK_PHASE.impactEnd ? 0 : smoothstep((p - KICK_PHASE.impactEnd) / (1 - KICK_PHASE.impactEnd));
     return pack(
       lerpArm(guardArm(side), punchFinish(side), punchMix),
-      lerpArm(guardArm(offSide), hipChamber(offSide), chamberMix)
+      lerpArm(guardArm(offSide), hipChamber(offSide, pelvisDrop), chamberMix)
     );
   }
 
