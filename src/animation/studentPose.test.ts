@@ -366,6 +366,40 @@ describe('student poses: blocks finish where the textbook says', () => {
     expect(Math.abs(support.lateral)).toBeGreaterThan(0.17); // held out at the side
   });
 
+  it('keeps the low block downward-extended and reaction fist chambered back at ribs with back-of-hand down in front stance', () => {
+    const { solver } = setup();
+    // Derive local back-of-hand axis from a known palm-down punch finish.
+    applyStudentPose(solver, pose({ actionType: 'punch', techniqueSide: 'right', progress: 1 }));
+    const rightBackLocal = new THREE.Vector3(0, 1, 0)
+      .applyQuaternion(solver.worldQuaternion('RightForeArm').clone().invert())
+      .normalize();
+
+    applyStudentPose(
+      solver,
+      pose({ actionType: 'block', blockHeight: 'low', stanceKind: 'front', stanceLead: 'left', techniqueSide: 'left', progress: 1 })
+    );
+    const belt = solver.worldPosition('Spine').y;
+    const shoulder = solver.worldPosition('LeftArm');
+    const blockFist = solver.worldPosition('LeftHand');
+    const full = solver.length('LeftArm', 'LeftForeArm') + solver.length('LeftForeArm', 'LeftHand');
+
+    // Blocking arm: extended almost straight (>90%) at a clear downward angle below the belt.
+    expect(shoulder.distanceTo(blockFist)).toBeGreaterThan(full * 0.9);
+    expect(blockFist.y).toBeLessThan(belt + 0.04);
+    expect(shoulder.y - blockFist.y).toBeGreaterThan(0.32);
+
+    // Reaction hand: tucked back by the ribs (not floating forward), with back of hand facing down.
+    const reaction = bodyFrame(solver, solver.worldPosition('RightHand'));
+    expect(reaction.height).toBeGreaterThan(belt + 0.06);
+    expect(reaction.height).toBeLessThan(belt + 0.25);
+    expect(reaction.forward).toBeLessThan(0.08);
+    const backWorld = rightBackLocal
+      .clone()
+      .applyQuaternion(solver.worldQuaternion('RightForeArm'))
+      .normalize();
+    expect(backWorld.y).toBeLessThan(-0.5); // back of hand facing downward (palm up)
+  });
+
   it('raises the high block above the head', () => {
     const { solver } = setup();
     applyStudentPose(solver, pose({ actionType: 'block', blockHeight: 'high', progress: 1 }));

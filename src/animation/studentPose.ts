@@ -373,26 +373,19 @@ function lowBlockChamber(side: TechniqueSide): ArmTarget {
 }
 
 /**
- * Arae makgi finish: aimed so the fist travels as far across the centre line and
- * as far forward as a 0.44 m arm can while staying outside the trunk.
- *
- * Swept on the reach sphere: at fist height 0.95 m the closest legal point is
- * 0.202 m short of the line, at 1.00 m it is 0.144 m, at 1.05 m it is 0.086 m —
- * and every point that actually reaches the line is *behind* the trunk. So the
- * fist stops 0.086 m short, in front, at the belt: the limit of an arm whose
- * shoulder sits 0.23 m out. Crossing properly, below the belt, needs ~0.52 m.
+ * Arae makgi finish: blocking arm extends almost straight (~96% reach, slight
+ * natural bend) at a clear downward-forward angle in front of the lead thigh,
+ * solved relative to the live shoulder so deep front stances keep the exact
+ * same downward angle below the belt.
  */
 function lowBlockFinish(side: TechniqueSide): ArmTarget {
   const s = sideSign(side);
+  const direction = new THREE.Vector3(-0.12 * s, -0.82, 0.56).normalize();
   return {
-    // In front of the centre line and below the belt — two fists above the lead
-    // knee. Swept on the reach sphere, this is also the closest a 0.44 m arm can
-    // get to the centre line while the fist stays outside the trunk: 0.144 m
-    // short at belt height, and every point that does reach the line sits
-    // *behind* the body. Crossing properly needs ~0.52 m of arm.
-    wrist: [0.185 * s, 0.94, 0.13],
-    pole: [0.35 * s, -0.8, -0.45],
-    rollUp: [0, 1, 0], // knuckles down, palm facing the floor
+    wrist: [0.178 * s, 0.94, 0.166],
+    reach: { direction: [direction.x, direction.y, direction.z], length: 0.43 },
+    pole: [0.35 * s, -0.75, -0.55],
+    rollUp: [0, 1, 0], // outer forearm / knuckles angled downward-forward
   };
 }
 
@@ -411,13 +404,22 @@ function crossHip(side: TechniqueSide): ArmTarget {
   };
 }
 
-/** Where the low block's reaction fist settles: mid-rib height, outside the mesh. */
+/**
+ * Where the low block's reaction fist settles: chambered tightly beside the
+ * lower rib cage (tracked relative to the live shoulder so deep front stances
+ * keep it at rib height instead of armpit height), with the back of the hand
+ * facing downward (palm up) and elbow drawn back.
+ */
 function ribGuard(side: TechniqueSide): ArmTarget {
   const s = sideSign(side);
+  const delta = new THREE.Vector3(0.03 * s, -0.265, 0.05);
+  const length = delta.length();
+  const direction = delta.clone().normalize();
   return {
-    wrist: [0.275 * s, 1.1, 0.1],
-    pole: [0.85 * s, -0.48, -0.15],
-    rollUp: [0, 1, 0],
+    wrist: [0.26 * s, 1.03, -0.02],
+    reach: { direction: [direction.x, direction.y, direction.z], length },
+    pole: [0.55 * s, -0.35, -0.75],
+    rollUp: [0, -1, 0], // back of hand facing downward (palm up)
   };
 }
 
@@ -938,15 +940,19 @@ function applyArms(
     // collapse — the fist then whips round (measured 64° in one frame on the low
     // block). Rotating the roll about the forearm keeps the fist where the IK put
     // it and is the corkscrew the technique actually uses.
-    const limbAxis = wrist.clone().sub(shoulder).normalize();
-    const rollFrom = dirToWorld(from.rollUp).projectOnPlane(limbAxis);
-    const rollTo = dirToWorld(to.rollUp).projectOnPlane(limbAxis);
     let roll = dirToWorld(to.rollUp);
-    if (rollFrom.lengthSq() > 1e-6 && rollTo.lengthSq() > 1e-6) {
-      const a = rollFrom.normalize();
-      const b = rollTo.normalize();
-      const angle = Math.atan2(new THREE.Vector3().crossVectors(a, b).dot(limbAxis), a.dot(b));
-      roll = a.clone().applyAxisAngle(limbAxis, angle * blend);
+    if (blend < 0.999 && from !== to) {
+      const elbowPos = solver.worldPosition(lower, new THREE.Vector3());
+      const forearmAxis = wrist.clone().sub(elbowPos);
+      const axis = forearmAxis.lengthSq() > 1e-6 ? forearmAxis.normalize() : wrist.clone().sub(shoulder).normalize();
+      const rollFrom = dirToWorld(from.rollUp).projectOnPlane(axis);
+      const rollTo = dirToWorld(to.rollUp).projectOnPlane(axis);
+      if (rollFrom.lengthSq() > 1e-6 && rollTo.lengthSq() > 1e-6) {
+        const a = rollFrom.normalize();
+        const b = rollTo.normalize();
+        const angle = Math.atan2(new THREE.Vector3().crossVectors(a, b).dot(axis), a.dot(b));
+        roll = a.clone().applyAxisAngle(axis, angle * blend);
+      }
     }
     solver.alignRoll(lower, roll);
   };
