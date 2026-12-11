@@ -435,7 +435,7 @@ function readyArm(side: TechniqueSide): ArmTarget {
   return {
     wrist: [0.17 * s, 1.01, 0.19],
     pole: [0.55 * s, -0.6, 0.25],
-    rollUp: [0, -1, 0],
+    rollUp: [0, 1, 0], // back of hands facing forward, palms toward the abdomen
   };
 }
 

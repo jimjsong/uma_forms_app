@@ -98,6 +98,39 @@ describe('ready stance (jumbi)', () => {
     expect(Math.abs(m.lHand.z - m.rHand.z)).toBeLessThan(0.005);
   });
 
+  it('faces the backs of both hands forward (palms toward the abdomen)', () => {
+    // Determine the rig's local back-of-hand axis from a known palm-down punch finish.
+    rig.root.position.set(0, 0, 0);
+    rig.root.rotation.set(0, 0, 0);
+    rig.root.updateMatrixWorld(true);
+    for (const side of ['Left', 'Right'] as const) {
+      const sideLower = side.toLowerCase() as 'left' | 'right';
+      solver.resetToRest();
+      applyStudentPose(solver, {
+        actionType: 'punch',
+        techniqueSide: sideLower,
+        stanceKind: 'walking',
+        stanceLead: sideLower,
+        progress: 1,
+      });
+      rig.root.updateMatrixWorld(true);
+      const backLocal = new THREE.Vector3(0, 1, 0)
+        .applyQuaternion(solver.worldQuaternion(`${side}ForeArm`).clone().invert())
+        .normalize();
+
+      solver.resetToRest();
+      applyStudentPose(solver, studentPoseInputForStep(readyStep, 0));
+      rig.root.updateMatrixWorld(true);
+      const backWorld = backLocal
+        .clone()
+        .applyQuaternion(solver.worldQuaternion(`${side}ForeArm`))
+        .normalize();
+      // Back of hand faces forward (+Z) and slightly up (+Y), never backward into the belly.
+      expect(backWorld.z).toBeGreaterThan(0.3);
+      expect(backWorld.y).toBeGreaterThan(0.3);
+    }
+  });
+
   it('holds the ready stance for the whole step (it is a position, not a move)', () => {
     const a = measure();
     applyStudentPose(solver, studentPoseInputForStep(readyStep, 1));
