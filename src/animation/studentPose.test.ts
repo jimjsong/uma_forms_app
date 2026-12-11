@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { PoseSolver } from './kinematics';
-import { applyStudentPose, KICK_PHASE, STANCE_GEOMETRY, type StudentPoseInput } from './studentPose';
+import { applyStudentPose, armTargetsAt, KICK_PHASE, STANCE_GEOMETRY, type StudentPoseInput } from './studentPose';
 import { loadSenseiRig } from './testing/rigFixture';
 
 /**
@@ -469,6 +469,77 @@ describe('student poses: blocks finish where the textbook says', () => {
         // Neither shoulder should sit in front of the other.
         expect(Math.abs(leftShoulder.forward - rightShoulder.forward)).toBeLessThan(0.015);
       }
+    }
+  });
+
+  it('keeps the back of the blocking hand facing outward during the low block chamber and Jumbi transition', () => {
+    const { solver } = setup();
+    const backNormalFor = (side: 'Left' | 'Right') => {
+      const hand = solver.worldPosition(`${side}Hand`);
+      const vIdx = solver.worldPosition(`${side}HandIndex1`).sub(hand);
+      const vPky = solver.worldPosition(`${side}HandPinky1`).sub(hand);
+      // Right-hand rule: Index × Pinky points out of the back of the Left hand;
+      // Pinky × Index points out of the back of the Right hand.
+      return side === 'Left'
+        ? new THREE.Vector3().crossVectors(vIdx, vPky).normalize()
+        : new THREE.Vector3().crossVectors(vPky, vIdx).normalize();
+    };
+
+    // Sanity check: in Jumbi (ready), backs of both hands face forward (+Z).
+    const readyInput = pose({ actionType: 'ready', stanceKind: 'parallel', stanceLead: 'neutral', progress: 0 });
+    applyStudentPose(solver, readyInput);
+    expect(backNormalFor('Left').z).toBeGreaterThan(0.5);
+    expect(backNormalFor('Right').z).toBeGreaterThan(0.5);
+
+    const prevAnkleWorld = {
+      left: solver.worldPosition('LeftFoot', new THREE.Vector3()),
+      right: solver.worldPosition('RightFoot', new THREE.Vector3()),
+    };
+    const prevArms = armTargetsAt(readyInput, 1);
+
+    // Throughout Jumbi -> Left Forward Stance Low Block (both entry blend and chamber->sweep),
+    // the back of the left hand stays facing outward (+Z), never flipping palm-outward.
+    for (let i = 0; i <= 10; i++) {
+      const progress = i / 10;
+      applyStudentPose(
+        solver,
+        pose({
+          actionType: 'block',
+          blockHeight: 'low',
+          stanceKind: 'front',
+          stanceLead: 'left',
+          techniqueSide: 'left',
+          progress,
+          entry: {
+            prevAnkleWorld,
+            prevPelvisDrop: 0,
+            prevTorsoYawDeg: 0,
+            prevArms,
+            window: 0.35,
+          },
+        })
+      );
+      const back = backNormalFor('Left');
+      const minZ = progress >= 0.2 && progress <= 0.5 ? 0.5 : 0.25;
+      expect(back.z, `transition p=${progress.toFixed(1)} back=${back.toArray().map((n) => n.toFixed(2))}`).toBeGreaterThan(minZ);
+    }
+
+    // Symmetrically for Right Forward Stance Low Block chamber and sweep.
+    for (const progress of [0, 0.25, 0.5, 0.75, 1]) {
+      applyStudentPose(
+        solver,
+        pose({
+          actionType: 'block',
+          blockHeight: 'low',
+          stanceKind: 'front',
+          stanceLead: 'right',
+          techniqueSide: 'right',
+          progress,
+        })
+      );
+      const back = backNormalFor('Right');
+      const minZ = progress <= 0.5 ? 0.5 : 0.25;
+      expect(back.z, `right p=${progress} back=${back.toArray().map((n) => n.toFixed(2))}`).toBeGreaterThan(minZ);
     }
   });
 

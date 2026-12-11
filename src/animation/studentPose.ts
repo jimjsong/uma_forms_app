@@ -373,10 +373,11 @@ function lowBlockChamber(side: TechniqueSide): ArmTarget {
   const s = sideSign(side);
   return {
     // Up beside the opposite ear, elbow folded ~110°, the fist crossing the
-    // centre line — the chamber a coach describes as "past your ear".
+    // centre line — the chamber a coach describes as "past your ear", with the
+    // back of the hand facing outward (palm inward toward the shoulder/ear).
     wrist: [-0.15 * s, 1.42, 0.17],
     pole: [0.58 * s, -0.15, 0.8],
-    rollUp: [0, -1, 0],
+    rollUp: [0, 0, 1],
   };
 }
 
