@@ -236,31 +236,46 @@ describe('step-boundary transitions', () => {
     expect(airborneViolations, airborneViolations.join('\n')).toEqual([]);
   });
 
-  it('anchors the pivot foot along the travel axis on 180° turns (steps 2->3, 8->9, 14->15)', () => {
-    const steps = FORMS_CATALOG[0].steps;
-    const pivotPairs: Array<{ from: number; to: number; pivotBone: 'LeftFoot' | 'RightFoot' }> = [
-      { from: 2, to: 3, pivotBone: 'LeftFoot' },
-      { from: 8, to: 9, pivotBone: 'RightFoot' },
-      { from: 14, to: 15, pivotBone: 'LeftFoot' },
+  it('anchors the pivot foot along the travel axis on 180° turns (Kicho Il Bu and Taegeuk 1)', () => {
+    const checks: Array<{ formId: string; pairs: Array<{ from: number; to: number; pivotBone: 'LeftFoot' | 'RightFoot' }> }> = [
+      {
+        formId: 'kicho-1',
+        pairs: [
+          { from: 2, to: 3, pivotBone: 'LeftFoot' },
+          { from: 10, to: 11, pivotBone: 'LeftFoot' },
+          { from: 18, to: 19, pivotBone: 'LeftFoot' },
+        ],
+      },
+      {
+        formId: 'taegeuk-1',
+        pairs: [
+          { from: 2, to: 3, pivotBone: 'LeftFoot' },
+          { from: 8, to: 9, pivotBone: 'RightFoot' },
+          { from: 14, to: 15, pivotBone: 'LeftFoot' },
+        ],
+      },
     ];
-    for (const { from, to, pivotBone } of pivotPairs) {
-      const prevStep = steps[from];
-      const curStep = steps[to];
+    for (const { formId, pairs } of checks) {
+      const steps = FORMS_CATALOG.find((f) => f.id === formId)!.steps;
+      for (const { from, to, pivotBone } of pairs) {
+        const prevStep = steps[from];
+        const curStep = steps[to];
 
-      rig.root.position.set(prevStep.floorPosition[0] * 0.75, 0, prevStep.floorPosition[1] * 0.75);
-      rig.root.rotation.y = THREE.MathUtils.degToRad(prevStep.bodyRotationY);
-      rig.root.updateMatrixWorld(true);
-      applyStudentPose(solver, studentPoseInputForStep(prevStep, 1));
-      const before = solver.worldPosition(pivotBone, new THREE.Vector3());
+        rig.root.position.set(prevStep.floorPosition[0] * 0.75, 0, prevStep.floorPosition[1] * 0.75);
+        rig.root.rotation.y = THREE.MathUtils.degToRad(prevStep.bodyRotationY);
+        rig.root.updateMatrixWorld(true);
+        applyStudentPose(solver, studentPoseInputForStep(prevStep, 1));
+        const before = solver.worldPosition(pivotBone, new THREE.Vector3());
 
-      rig.root.position.set(curStep.floorPosition[0] * 0.75, 0, curStep.floorPosition[1] * 0.75);
-      rig.root.rotation.y = THREE.MathUtils.degToRad(curStep.bodyRotationY);
-      rig.root.updateMatrixWorld(true);
-      applyStudentPose(solver, studentPoseInputForStep(curStep, 1));
-      const after = solver.worldPosition(pivotBone, new THREE.Vector3());
+        rig.root.position.set(curStep.floorPosition[0] * 0.75, 0, curStep.floorPosition[1] * 0.75);
+        rig.root.rotation.y = THREE.MathUtils.degToRad(curStep.bodyRotationY);
+        rig.root.updateMatrixWorld(true);
+        applyStudentPose(solver, studentPoseInputForStep(curStep, 1));
+        const after = solver.worldPosition(pivotBone, new THREE.Vector3());
 
-      // Along the X travel line of the 180° pivot, the pivot foot stays anchored in place.
-      expect(Math.abs(after.x - before.x), `pivot X drift on ${from}->${to}`).toBeLessThan(0.03);
+        // Along the X travel line of the 180° pivot, the pivot foot stays anchored in place.
+        expect(Math.abs(after.x - before.x), `${formId} pivot X drift on ${from}->${to}`).toBeLessThan(0.03);
+      }
     }
   });
 });

@@ -105,6 +105,7 @@ export const AvatarMartialArtist = () => {
   }, [clonedScene]);
 
   // ── Step-boundary transition state ──────────────────────────────────────
+  const prevFormIdRef = useRef<string | null>(null);
   const prevStepIndexRef = useRef<number>(-1);
   const entryRef = useRef<TransitionEntry | null>(null);
   const lastPoseInputRef = useRef<ReturnType<typeof studentPoseInputForStep> | null>(null);
@@ -149,6 +150,15 @@ export const AvatarMartialArtist = () => {
     const solver = solverRef.current;
     if (!solver || bones.size === 0) return;
     const root = rootGroupRef.current;
+
+    // Reset transition state cleanly when switching between forms.
+    if (prevFormIdRef.current !== null && prevFormIdRef.current !== form.id) {
+      prevStepIndexRef.current = -1;
+      entryRef.current = null;
+      stepInRef.current = null;
+      lastPoseInputRef.current = null;
+    }
+    prevFormIdRef.current = form.id;
 
     // 1. Advance playback / paused step-in smoothly before posing this frame.
     if (playing) {

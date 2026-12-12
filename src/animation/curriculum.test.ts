@@ -164,22 +164,29 @@ describe('curriculum: every step poses the real rig without breaking it', () => 
   });
 
   it('reads the lead foot and the technique side from the step data', () => {
-    const byNumber = (n: number) => allSteps.find((s) => s.stepNumber === n && s.actionType !== undefined)!;
+    const taegeuk1 = FORMS_CATALOG.find((f) => f.id === 'taegeuk-1')!.steps;
+    const kicho1 = FORMS_CATALOG.find((f) => f.id === 'kicho-1')!.steps;
+    const byNumber = (steps: PoomsaeStep[], n: number) =>
+      steps.find((s) => s.stepNumber === n && s.actionType !== undefined)!;
 
-    // "Right Reverse Punch (In Stance)" is thrown from a left long stance.
-    const reverse = byNumber(6);
+    // Taegeuk 1 Step 6: "Right Reverse Punch (In Stance)" is thrown from a left long stance.
+    const reverse = byNumber(taegeuk1, 6);
     expect(reverse.stanceEnglish).toMatch(/left/i);
     const reverseInput = studentPoseInputForStep(reverse, 1);
     expect(reverseInput.techniqueSide).toBe('right');
     expect(reverseInput.stanceLead).toBe('left');
     expect(reverseInput.stanceKind).toBe('front');
 
-    const lowBlock = byNumber(1);
+    // Kicho Il Bu: Jumbi + 20 all-forward-stance movements, with Kihap on steps 8 & 16.
+    expect(kicho1).toHaveLength(21);
+    expect(kicho1.slice(1).every((s) => s.stanceType === 'front')).toBe(true);
+    expect(kicho1.filter((s) => s.kiahp).map((s) => s.stepNumber)).toEqual([8, 16]);
+
+    const lowBlock = byNumber(kicho1, 1);
     const lowInput = studentPoseInputForStep(lowBlock, 1);
     expect(lowInput.techniqueSide).toBe('left');
     expect(lowInput.stanceLead).toBe('left');
     expect(lowInput.blockHeight).toBe('low');
-    // Movement 1 is a forward stance (앞굽이 서기), not a walking stance.
     expect(lowInput.stanceKind).toBe('front');
   });
 });

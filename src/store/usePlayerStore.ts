@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { BeltColor, CameraPreset, Poomsae } from '../types';
-import { FORMS_CATALOG, TAEGEUK_IL_JANG } from '../data/poomsaeData';
+import { FORMS_CATALOG, KICHO_IL_BU } from '../data/poomsaeData';
 
 interface PlayerState {
   currentForm: Poomsae;
@@ -36,7 +36,7 @@ interface PlayerState {
 }
 
 export const usePlayerStore = create<PlayerState>((set, get) => ({
-  currentForm: TAEGEUK_IL_JANG,
+  currentForm: KICHO_IL_BU,
   currentStepIndex: 0,
   isPlaying: false,
   progress: 0.0,

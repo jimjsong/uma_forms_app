@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { PoseSolver } from './kinematics';
-import { applyStudentPose } from './studentPose';
+import { applyStudentPose, STANCE_GEOMETRY } from './studentPose';
 import { studentPoseInputForStep } from './stepPose';
 import { loadSenseiRig } from './testing/rigFixture';
 import { FORMS_CATALOG } from '../data/poomsaeData';
@@ -143,12 +143,11 @@ describe('ready stance (jumbi)', () => {
     // Movement 1 (the first technique after jumbi) still opens its own step.
     const first = steps[1];
     expect(first.actionType).toBe('block');
-    // A forward stance, with the lead leg swept out another block and the knee
-    // over the lead foot — see stanceOverride on step 1.
+    // A forward stance, with the lead leg swept out and the knee over the lead foot.
     expect(first.stanceType).toBe('front');
-    expect(first.stanceOverride?.leadZ).toBeGreaterThan(0.3);
+    expect(first.stanceOverride?.leadZ ?? STANCE_GEOMETRY.front.leadZ).toBeGreaterThan(0.3);
     // Feet parallel and facing forward.
-    expect(first.stanceOverride?.leadToeOutDeg ?? 0).toBe(0);
-    expect(first.stanceOverride?.rearToeOutDeg ?? 0).toBe(0);
+    expect(first.stanceOverride?.leadToeOutDeg ?? STANCE_GEOMETRY.front.leadToeOutDeg).toBe(0);
+    expect(first.stanceOverride?.rearToeOutDeg ?? STANCE_GEOMETRY.front.rearToeOutDeg).toBe(0);
   });
 });
