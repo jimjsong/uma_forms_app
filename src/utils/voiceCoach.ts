@@ -120,7 +120,7 @@ let activeSpokenAt = 0;
 export function playKihapSfx(): void {
   if (typeof window === 'undefined' || typeof Audio === 'undefined') return;
   if (!kihapAudio) {
-    kihapAudio = new Audio(KIHAP_SFX_URL);
+    kihapAudio = new Audio(`${KIHAP_SFX_URL}?v=2`);
     kihapAudio.preload = 'auto';
   }
   kihapAudio.pause();
