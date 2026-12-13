@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
-import { Download, HelpCircle, ChevronDown, Check, Activity, Sliders } from 'lucide-react';
+import { Download, HelpCircle, ChevronDown, Check, Activity, Sliders, ExternalLink } from 'lucide-react';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { FORMS_CATALOG } from '../../data/poomsaeData';
+import { UMA_SCHOOL_URL } from '../canvas/DojoBackWall';
 
 export const Header = ({
   onOpenAudit,
@@ -74,6 +75,19 @@ export const Header = ({
 
         {/* Right: Actions */}
         <div className="flex items-center gap-2">
+          {/* Direct School Website Link */}
+          <a
+            href={UMA_SCHOOL_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Visit Universal Martial Arts (uma-musado.com)"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 border border-slate-700/80 text-slate-200 hover:text-white text-xs font-semibold transition-all"
+          >
+            <ExternalLink className="w-3.5 h-3.5 text-blue-400" />
+            <span className="hidden md:inline">uma-musado.com</span>
+            <span className="md:hidden">UMA</span>
+          </a>
+
           {/* Authoring Pose Editor Button */}
           {onOpenEditor && (
             <button

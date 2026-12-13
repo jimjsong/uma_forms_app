@@ -1,5 +1,6 @@
-import { Play, Pause, SkipBack, SkipForward, Repeat, Zap } from 'lucide-react';
+import { Play, Pause, SkipBack, SkipForward, Repeat, Zap, Volume2, VolumeX } from 'lucide-react';
 import { usePlayerStore } from '../../store/usePlayerStore';
+import { isSpeechSynthesisSupported } from '../../utils/voiceCoach';
 
 const SPEEDS = [0.25, 0.5, 0.75, 1.0];
 
@@ -16,7 +17,10 @@ export const PlayerControls = () => {
   const setSpeed = usePlayerStore((s) => s.setSpeed);
   const isLoopingStep = usePlayerStore((s) => s.isLoopingStep);
   const toggleLoop = usePlayerStore((s) => s.toggleLoop);
+  const voiceCoachEnabled = usePlayerStore((s) => s.voiceCoachEnabled);
+  const toggleVoiceCoach = usePlayerStore((s) => s.toggleVoiceCoach);
   const goToStep = usePlayerStore((s) => s.goToStep);
+  const speechSupported = isSpeechSynthesisSupported();
 
   const totalSteps = currentForm.steps.length;
 
@@ -122,19 +126,53 @@ export const PlayerControls = () => {
           </button>
         </div>
 
-        {/* Right: Step Drill Loop Toggle */}
-        <button
-          onClick={toggleLoop}
-          title="Loop Current Step for Practice"
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all ${
-            isLoopingStep
-              ? 'bg-amber-500 text-slate-950 font-bold shadow-md shadow-amber-500/30'
-              : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700'
-          }`}
-        >
-          <Repeat className={`w-3.5 h-3.5 ${isLoopingStep ? 'animate-spin-slow' : ''}`} />
-          <span>Loop</span>
-        </button>
+        {/* Right: Voice Coach Checkbox & Step Drill Loop Toggle */}
+        <div className="flex items-center gap-2">
+          <label
+            title={
+              speechSupported
+                ? 'Voice Coach: speak form & position cues (V)'
+                : 'Voice synthesis is not supported in this browser'
+            }
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-all select-none border ${
+              !speechSupported
+                ? 'bg-slate-900/50 text-slate-500 border-slate-800/50 cursor-not-allowed'
+                : voiceCoachEnabled
+                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40 cursor-pointer'
+                : 'bg-slate-800/80 text-slate-300 border-slate-700/60 hover:bg-slate-700 cursor-pointer'
+            }`}
+          >
+            <input
+              type="checkbox"
+              checked={voiceCoachEnabled}
+              disabled={!speechSupported}
+              onChange={(e) => {
+                toggleVoiceCoach();
+                e.currentTarget.blur();
+              }}
+              className="w-3.5 h-3.5 rounded accent-emerald-500 cursor-pointer"
+            />
+            {voiceCoachEnabled ? (
+              <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
+            ) : (
+              <VolumeX className="w-3.5 h-3.5 text-slate-400" />
+            )}
+            <span className="hidden sm:inline">Voice</span>
+          </label>
+
+          <button
+            onClick={toggleLoop}
+            title="Loop Current Step for Practice"
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all ${
+              isLoopingStep
+                ? 'bg-amber-500 text-slate-950 font-bold shadow-md shadow-amber-500/30'
+                : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700'
+            }`}
+          >
+            <Repeat className={`w-3.5 h-3.5 ${isLoopingStep ? 'animate-spin-slow' : ''}`} />
+            <span>Loop</span>
+          </button>
+        </div>
       </div>
     </div>
   );

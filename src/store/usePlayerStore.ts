@@ -15,7 +15,8 @@ interface PlayerState {
   collarColor: 'white' | 'black';
   showFootwork: boolean;
   showStanceGuide: boolean;
-  
+  voiceCoachEnabled: boolean;
+
   // Actions
   play: () => void;
   pause: () => void;
@@ -32,6 +33,7 @@ interface PlayerState {
   setCollarColor: (color: 'white' | 'black') => void;
   toggleFootwork: () => void;
   toggleStanceGuide: () => void;
+  toggleVoiceCoach: () => void;
   selectForm: (formId: string) => void;
 }
 
@@ -48,6 +50,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   collarColor: 'white',
   showFootwork: true,
   showStanceGuide: true,
+  voiceCoachEnabled: false,
 
   play: () => {
     const { currentForm, currentStepIndex, progress } = get();
@@ -113,6 +116,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   toggleFootwork: () => set((state) => ({ showFootwork: !state.showFootwork })),
 
   toggleStanceGuide: () => set((state) => ({ showStanceGuide: !state.showStanceGuide })),
+
+  toggleVoiceCoach: () => set((state) => ({ voiceCoachEnabled: !state.voiceCoachEnabled })),
 
   selectForm: (formId: string) => {
     const found = FORMS_CATALOG.find((f) => f.id === formId);

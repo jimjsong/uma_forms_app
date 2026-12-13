@@ -4,6 +4,7 @@ import { Header } from './components/ui/Header';
 import { CameraToolbar } from './components/ui/CameraToolbar';
 import { StepInfoCard } from './components/ui/StepInfoCard';
 import { PlayerControls } from './components/ui/PlayerControls';
+import { VoiceCoach } from './components/ui/VoiceCoach';
 import { CharacterAudit } from './components/debug/CharacterAudit';
 import { PoseEditor } from './components/editor/PoseEditor';
 import { usePlayerStore } from './store/usePlayerStore';
@@ -16,6 +17,7 @@ export function App() {
   const prevStep = usePlayerStore((s) => s.prevStep);
   const toggleMirror = usePlayerStore((s) => s.toggleMirror);
   const toggleLoop = usePlayerStore((s) => s.toggleLoop);
+  const toggleVoiceCoach = usePlayerStore((s) => s.toggleVoiceCoach);
 
   const [viewMode, setViewMode] = useState<AppViewMode>(() => {
     if (typeof window !== 'undefined') {
@@ -81,12 +83,15 @@ export function App() {
       } else if (e.key.toLowerCase() === 'l') {
         e.preventDefault();
         toggleLoop();
+      } else if (e.key.toLowerCase() === 'v') {
+        e.preventDefault();
+        toggleVoiceCoach();
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [togglePlay, nextStep, prevStep, toggleMirror, toggleLoop, viewMode]);
+  }, [togglePlay, nextStep, prevStep, toggleMirror, toggleLoop, toggleVoiceCoach, viewMode]);
 
   if (viewMode === 'audit') {
     return <CharacterAudit onExit={() => handleSetViewMode('student')} />;
@@ -119,6 +124,9 @@ export function App() {
       <div className="relative z-30 px-4 pb-3 w-full max-w-3xl mx-auto">
         <PlayerControls />
       </div>
+
+      {/* Optional Web Speech Voice Synthesis Coach (Off by Default) */}
+      <VoiceCoach />
     </div>
   );
 }
