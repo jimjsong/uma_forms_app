@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { PoseSolver } from './kinematics';
-import { applyStudentPose, armTargetsAt, finishStanceState } from './studentPose';
+import { applyStudentPose, armTargetsAt, finishStanceState, orbitXZ } from './studentPose';
 import { footTravelForStep, studentPoseInputForStep } from './stepPose';
 import { loadSenseiRig } from './testing/rigFixture';
 import { FORMS_CATALOG } from '../data/poomsaeData';
@@ -276,6 +276,73 @@ describe('step-boundary transitions', () => {
         // Along the X travel line of the 180° pivot, the pivot foot stays anchored in place.
         expect(Math.abs(after.x - before.x), `${formId} pivot X drift on ${from}->${to}`).toBeLessThan(0.03);
       }
+    }
+  });
+
+  it('pivots on the front right foot while orbiting the back left foot 270° counter-clockwise on Kicho Il Bu steps 8->9 and 16->17', () => {
+    const steps = FORMS_CATALOG.find((f) => f.id === 'kicho-1')!.steps;
+    for (const [from, to] of [
+      [8, 9],
+      [16, 17],
+    ] as const) {
+      const prevStep = steps[from];
+      const curStep = steps[to];
+      expect(curStep.turnDeltaDeg).toBe(270);
+
+      const prevPos = new THREE.Vector3(prevStep.floorPosition[0] * 0.75, 0, prevStep.floorPosition[1] * 0.75);
+      const targetPos = new THREE.Vector3(curStep.floorPosition[0] * 0.75, 0, curStep.floorPosition[1] * 0.75);
+      const prevRotY = THREE.MathUtils.degToRad(prevStep.bodyRotationY);
+      const turnDeltaRad = THREE.MathUtils.degToRad(curStep.turnDeltaDeg!);
+
+      rig.root.position.copy(prevPos);
+      rig.root.rotation.y = prevRotY;
+      rig.root.updateMatrixWorld(true);
+      const prevInput = studentPoseInputForStep(prevStep, 1);
+      applyStudentPose(solver, prevInput);
+
+      const pivotStart = solver.worldPosition('RightFoot', new THREE.Vector3());
+      const leftStart = solver.worldPosition('LeftFoot', new THREE.Vector3());
+      const prevFinish = finishStanceState(prevInput, 1);
+      const targetRoot = new THREE.Matrix4()
+        .makeRotationY(THREE.MathUtils.degToRad(curStep.bodyRotationY))
+        .setPosition(targetPos);
+
+      const entry = {
+        prevAnkleWorld: { left: leftStart.clone(), right: pivotStart.clone() },
+        prevPelvisDrop: prevFinish.pelvisDrop,
+        prevTorsoYawDeg: prevFinish.torsoYawDeg,
+        prevArms: armTargetsAt(prevInput, 1),
+        window: ENTRY_WINDOW,
+        footTravel: footTravelForStep(prevStep, curStep),
+        targetRoot,
+        turnDeltaRad,
+        orbitPivot: { pivotWorld: pivotStart.clone(), turnSign: 1 as const },
+      };
+
+      // Sweep through the entire 270° spin: front right foot stays anchored in place,
+      // sweeping left foot maintains clearance (> 0.6 m from pivot) and never crosses through it.
+      let maxPivotDrift = 0;
+      let minFootSeparation = Infinity;
+      for (let si = 0; si <= SAMPLES; si++) {
+        const p = (si / SAMPLES) * ENTRY_WINDOW;
+        const u = Math.min(1, p / ENTRY_WINDOW);
+        const su = u * u * (3 - 2 * u);
+        rig.root.position.copy(orbitXZ(prevPos, targetPos, pivotStart, 1, su));
+        rig.root.rotation.y = prevRotY + turnDeltaRad * su;
+        rig.root.updateMatrixWorld(true);
+
+        const stepInput = studentPoseInputForStep(curStep, p);
+        stepInput.entry = entry;
+        applyStudentPose(solver, stepInput);
+
+        const rFoot = solver.worldPosition('RightFoot', new THREE.Vector3());
+        const lFoot = solver.worldPosition('LeftFoot', new THREE.Vector3());
+        maxPivotDrift = Math.max(maxPivotDrift, Math.hypot(rFoot.x - pivotStart.x, rFoot.z - pivotStart.z));
+        minFootSeparation = Math.min(minFootSeparation, Math.hypot(lFoot.x - rFoot.x, lFoot.z - rFoot.z));
+      }
+
+      expect(maxPivotDrift, `step ${from}->${to} front pivot drift`).toBeLessThan(0.02);
+      expect(minFootSeparation, `step ${from}->${to} sweeping back foot clearance`).toBeGreaterThan(0.6);
     }
   });
 });

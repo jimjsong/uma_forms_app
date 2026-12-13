@@ -86,6 +86,7 @@ export const KICHO_IL_BU: Poomsae = {
       endTime: 7.6,
       floorPosition: [0.107, -0.307],
       bodyRotationY: -90,
+      turnDeltaDeg: -180,
       stanceType: 'front',
       actionType: 'block'
     },
@@ -206,6 +207,7 @@ export const KICHO_IL_BU: Poomsae = {
       endTime: 20.4,
       floorPosition: [-0.96, 3.96],
       bodyRotationY: -90,
+      turnDeltaDeg: 270,
       stanceType: 'front',
       actionType: 'block'
     },
@@ -246,6 +248,7 @@ export const KICHO_IL_BU: Poomsae = {
       endTime: 24.6,
       floorPosition: [-0.72, 3.96],
       bodyRotationY: 90,
+      turnDeltaDeg: -180,
       stanceType: 'front',
       actionType: 'block'
     },
@@ -366,6 +369,7 @@ export const KICHO_IL_BU: Poomsae = {
       endTime: 37.4,
       floorPosition: [0.96, -0.307],
       bodyRotationY: 90,
+      turnDeltaDeg: 270,
       stanceType: 'front',
       actionType: 'block'
     },
@@ -406,6 +410,7 @@ export const KICHO_IL_BU: Poomsae = {
       endTime: 41.6,
       floorPosition: [0.72, -0.307],
       bodyRotationY: -90,
+      turnDeltaDeg: -180,
       stanceType: 'front',
       actionType: 'block'
     },

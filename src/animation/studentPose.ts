@@ -80,6 +80,54 @@ export interface TransitionEntry {
   /** Root position and yaw where this transition began (used by AvatarMartialArtist). */
   prevRootPos?: THREE.Vector3;
   prevRootRotY?: number;
+  /** Optional explicit signed yaw delta in radians (e.g. +3π/2 for a 270° spin). */
+  turnDeltaRad?: number;
+  /**
+   * Optional pivot-foot orbit for >180° turns (such as Kicho Il Bu's 270° turns):
+   * keeps the planted pivot foot anchored while the sweeping foot and pelvis
+   * orbit around it in `turnSign` (+1 counter-clockwise, -1 clockwise).
+   */
+  orbitPivot?: { pivotWorld: THREE.Vector3; turnSign: 1 | -1 };
+}
+
+/**
+ * Orbits a world XZ point around `pivot` in `turnSign` (+1 CCW / left, -1 CW / right)
+ * while blending radius and height linearly. Prevents a 270° sweeping back foot
+ * from cutting straight across the planted front pivot foot.
+ */
+export function orbitXZ(
+  from: THREE.Vector3,
+  to: THREE.Vector3,
+  pivot: THREE.Vector3,
+  turnSign: 1 | -1,
+  t: number
+): THREE.Vector3 {
+  const fx = from.x - pivot.x;
+  const fz = from.z - pivot.z;
+  const tx = to.x - pivot.x;
+  const tz = to.z - pivot.z;
+  const rFrom = Math.hypot(fx, fz);
+  const rTo = Math.hypot(tx, tz);
+  if (rFrom < 1e-4 || rTo < 1e-4) {
+    return from.clone().lerp(to, t);
+  }
+  const aFrom = Math.atan2(fx, fz);
+  const aTo = Math.atan2(tx, tz);
+  let da = aTo - aFrom;
+  if (turnSign > 0) {
+    while (da <= 0) da += 2 * Math.PI;
+    while (da > 2 * Math.PI) da -= 2 * Math.PI;
+  } else {
+    while (da >= 0) da -= 2 * Math.PI;
+    while (da < -2 * Math.PI) da += 2 * Math.PI;
+  }
+  const a = aFrom + da * t;
+  const r = rFrom + (rTo - rFrom) * t;
+  return new THREE.Vector3(
+    pivot.x + Math.sin(a) * r,
+    from.y + (to.y - from.y) * t,
+    pivot.z + Math.cos(a) * r
+  );
 }
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -745,7 +793,10 @@ export function applyStudentPose(solver: PoseSolver, input: StudentPoseInput): v
         ? smoothstep(clamp01(p / Math.min(entry.window, 0.26)))
         : u;
       const from = entry.prevAnkleWorld[footSide];
-      const blended = from.clone().lerp(ankle, blendT);
+      const blended =
+        entry.orbitPivot && liftingFoot === footSide
+          ? orbitXZ(from, ankle, entry.orbitPivot.pivotWorld, entry.orbitPivot.turnSign, blendT)
+          : from.clone().lerp(ankle, blendT);
       if (liftingFoot === footSide) {
         // Low, controlled martial-arts gliding step (max 5.5 cm clearance, never a hop).
         const lift = Math.min(0.055, footTravelDist[footSide] * 0.12);
@@ -759,10 +810,14 @@ export function applyStudentPose(solver: PoseSolver, input: StudentPoseInput): v
     );
     let toeDirWorld = dirToWorld(toeOffset);
     if (entry && u < 1) {
-      const destToeDir = rotateIntoDestination(toeOffset).normalize();
-      const prevToeDir = entry.prevToeDirWorld?.[footSide];
-      if (prevToeDir && prevToeDir.lengthSq() > 1e-6) {
-        toeDirWorld = slerpVec(prevToeDir.clone().normalize(), destToeDir, u);
+      // During a >180° orbit spin, follow the live spinning root heading rather
+      // than shortest-arc slerp (which would twist the pivot ankle backwards).
+      if (!entry.orbitPivot) {
+        const destToeDir = rotateIntoDestination(toeOffset).normalize();
+        const prevToeDir = entry.prevToeDirWorld?.[footSide];
+        if (prevToeDir && prevToeDir.lengthSq() > 1e-6) {
+          toeDirWorld = slerpVec(prevToeDir.clone().normalize(), destToeDir, u);
+        }
       }
     } else if (entry?.targetRoot) {
       toeDirWorld = rotateIntoDestination(toeOffset).normalize();

@@ -45,6 +45,12 @@ export interface PoomsaeStep {
   // Floor movement delta from previous step: [dx, dz] in meters, and rotation angle in degrees
   floorPosition: [number, number]; // [x, z] coordinates relative to starting mark
   bodyRotationY: number; // in radians or degrees
+  /**
+   * Optional signed yaw delta in degrees when advancing sequentially into this
+   * step (e.g. `270` for a 270° counter-clockwise spin over the left shoulder,
+   * `-180` for a 180° clockwise turn). Defaults to shortest angular path.
+   */
+  turnDeltaDeg?: number;
   stanceType: 'walking' | 'front' | 'back' | 'tiger' | 'ready' | 'charyeot';
   /** Optional tweak of this step's stance geometry, merged over the shared kind. */
   stanceOverride?: StanceOverride;

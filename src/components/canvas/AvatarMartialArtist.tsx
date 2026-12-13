@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { SkeletonUtils } from 'three-stdlib';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { PoseSolver } from '../../animation/kinematics';
-import { applyStudentPose, armTargetsAt, finishStanceState, type TransitionEntry } from '../../animation/studentPose';
+import { applyStudentPose, armTargetsAt, finishStanceState, orbitXZ, type TransitionEntry } from '../../animation/studentPose';
 import { footTravelForStep, studentPoseInputForStep } from '../../animation/stepPose';
 
 
@@ -224,6 +224,21 @@ export const AvatarMartialArtist = () => {
           const prevRootPos = root.position.clone();
           const prevRootRotY = root.rotation.y;
           const prevYawDeg = THREE.MathUtils.radToDeg(prevRootRotY);
+          const isSequentialForward = prevStepIndexRef.current === stepIndex - 1;
+          const rawTurnDeg =
+            isSequentialForward && step.turnDeltaDeg !== undefined
+              ? step.turnDeltaDeg
+              : shortestYawDeltaDeg(prevYawDeg, step.bodyRotationY);
+          const footTravel = footTravelForStep(prevStep, step);
+          // For >180° turns (e.g. Kicho Il Bu 270° turns), orbit the sweeping
+          // back foot and pelvis smoothly around the anchored front pivot foot.
+          const orbitPivot =
+            Math.abs(rawTurnDeg) > 180
+              ? {
+                  pivotWorld: (footTravel.right === 'pivot' ? rightAnkle : leftAnkle).clone(),
+                  turnSign: (rawTurnDeg >= 0 ? 1 : -1) as 1 | -1,
+                }
+              : undefined;
 
           entryRef.current = {
             prevAnkleWorld: { left: leftAnkle, right: rightAnkle },
@@ -232,13 +247,15 @@ export const AvatarMartialArtist = () => {
             prevTorsoYawDeg: finish.torsoYawDeg,
             prevArms,
             window: 0.55,
-            footTravel: footTravelForStep(prevStep, step),
-            facingDeltaDeg: shortestYawDeltaDeg(prevYawDeg, step.bodyRotationY),
+            footTravel,
+            facingDeltaDeg: Math.sign(rawTurnDeg) * Math.min(90, Math.abs(rawTurnDeg)),
             targetRoot: new THREE.Matrix4()
               .makeRotationY((step.bodyRotationY * Math.PI) / 180)
               .setPosition(step.floorPosition[0] * 0.75, 0, step.floorPosition[1] * 0.75),
             prevRootPos,
             prevRootRotY,
+            turnDeltaRad: THREE.MathUtils.degToRad(rawTurnDeg),
+            orbitPivot,
           };
         }
       } else {
@@ -271,8 +288,15 @@ export const AvatarMartialArtist = () => {
       const su = u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u);
       const prevPos = entry.prevRootPos ?? targetPos;
       const prevRotY = entry.prevRootRotY ?? targetRotY;
-      root.position.lerpVectors(prevPos, targetPos, su);
-      root.rotation.y = lerpAngle(prevRotY, targetRotY, su);
+      if (entry.orbitPivot) {
+        root.position.copy(orbitXZ(prevPos, targetPos, entry.orbitPivot.pivotWorld, entry.orbitPivot.turnSign, su));
+      } else {
+        root.position.lerpVectors(prevPos, targetPos, su);
+      }
+      root.rotation.y =
+        entry.turnDeltaRad !== undefined
+          ? prevRotY + entry.turnDeltaRad * su
+          : lerpAngle(prevRotY, targetRotY, su);
     } else {
       root.position.copy(targetPos);
       root.rotation.y = targetRotY;
