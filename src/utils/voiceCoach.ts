@@ -1,6 +1,6 @@
 import type { Poomsae, PoomsaeStep } from '../types';
 
-/** Normalize terms so browser speech synthesis pronounces them naturally. */
+/** Normalize terms so speech synthesis pronounces them naturally. */
 function normalizeForSpeech(text: string): string {
   return text
     .replace(/KI-?(?:AH|HA)P!?/gi, 'Kihap')
@@ -32,6 +32,11 @@ export function buildStepNarration(form: Poomsae, step: PoomsaeStep): string {
   return normalizeForSpeech(parts.join(' '));
 }
 
+/** Public URL for a pre-synthesized step audio clip (works in all browsers & webviews). */
+export function stepAudioUrl(formId: string, stepNumber: number): string {
+  return `/audio/${formId}/step-${stepNumber}.m4a`;
+}
+
 /** Picks a natural-sounding English voice when available in the browser. */
 export function selectPreferredVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null {
   if (voices.length === 0) return null;
@@ -51,4 +56,98 @@ export function isSpeechSynthesisSupported(): boolean {
     'speechSynthesis' in window &&
     typeof window.SpeechSynthesisUtterance !== 'undefined'
   );
+}
+
+// Shared HTMLAudioElement so toggling Voice or hitting Play unlocks autoplay in
+// the user gesture and subsequent step changes play reliably without overlap.
+let sharedAudio: HTMLAudioElement | null = null;
+let activeUtterance: SpeechSynthesisUtterance | null = null;
+let pendingSpeechTimer: number | null = null;
+let activeSpokenKey: string | null = null;
+let activeSpokenAt = 0;
+
+function getSharedAudio(): HTMLAudioElement | null {
+  if (typeof window === 'undefined' || typeof Audio === 'undefined') return null;
+  if (!sharedAudio) {
+    sharedAudio = new Audio();
+    sharedAudio.preload = 'auto';
+  }
+  return sharedAudio;
+}
+
+export function stopVoiceCoach(): void {
+  activeSpokenKey = null;
+  if (pendingSpeechTimer !== null && typeof window !== 'undefined') {
+    window.clearTimeout(pendingSpeechTimer);
+    pendingSpeechTimer = null;
+  }
+  if (sharedAudio) {
+    sharedAudio.pause();
+    sharedAudio.currentTime = 0;
+  }
+  if (isSpeechSynthesisSupported()) {
+    window.speechSynthesis.cancel();
+  }
+  activeUtterance = null;
+}
+
+function speakWithWebSpeech(text: string, rate: number): void {
+  if (!isSpeechSynthesisSupported()) return;
+  const synth = window.speechSynthesis;
+  synth.cancel();
+  if (synth.paused) synth.resume();
+
+  // Defer slightly after cancel() to avoid Chromium/macOS silently dropping utterances.
+  pendingSpeechTimer = window.setTimeout(() => {
+    pendingSpeechTimer = null;
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = 'en-US';
+    utterance.rate = rate;
+    utterance.pitch = 1.0;
+    const voice = selectPreferredVoice(synth.getVoices());
+    if (voice) utterance.voice = voice;
+    activeUtterance = utterance;
+    utterance.onend = () => {
+      if (activeUtterance === utterance) activeUtterance = null;
+    };
+    synth.speak(utterance);
+  }, 60);
+}
+
+/**
+ * Plays the pre-synthesized M4A narration clip for this step, falling back to
+ * Web Speech synthesis if no pre-rendered audio file exists for the form.
+ */
+export function speakFormStep(form: Poomsae, step: PoomsaeStep, playbackSpeed: number): void {
+  const key = `${form.id}:${step.stepNumber}`;
+  const now = Date.now();
+  // Avoid double-trigger stutter when both the click handler (for autoplay unlock)
+  // and the reactive useEffect fire on the same tick for the same step.
+  if (activeSpokenKey === key && now - activeSpokenAt < 300) {
+    return;
+  }
+
+  stopVoiceCoach();
+  activeSpokenKey = key;
+  activeSpokenAt = now;
+  const rate = Math.min(1.15, Math.max(0.85, 0.9 + playbackSpeed * 0.15));
+  const audio = getSharedAudio();
+  const text = buildStepNarration(form, step);
+
+  if (!audio) {
+    speakWithWebSpeech(text, rate);
+    return;
+  }
+
+  audio.src = stepAudioUrl(form.id, step.stepNumber);
+  audio.playbackRate = rate;
+  audio.onerror = () => {
+    speakWithWebSpeech(text, rate);
+  };
+  const playPromise = audio.play();
+  if (playPromise && typeof playPromise.catch === 'function') {
+    playPromise.catch(() => {
+      speakWithWebSpeech(text, rate);
+    });
+  }
 }

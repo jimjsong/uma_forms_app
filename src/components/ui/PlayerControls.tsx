@@ -1,6 +1,6 @@
 import { Play, Pause, SkipBack, SkipForward, Repeat, Zap, Volume2, VolumeX } from 'lucide-react';
 import { usePlayerStore } from '../../store/usePlayerStore';
-import { isSpeechSynthesisSupported } from '../../utils/voiceCoach';
+import { speakFormStep, stopVoiceCoach } from '../../utils/voiceCoach';
 
 const SPEEDS = [0.25, 0.5, 0.75, 1.0];
 
@@ -20,7 +20,6 @@ export const PlayerControls = () => {
   const voiceCoachEnabled = usePlayerStore((s) => s.voiceCoachEnabled);
   const toggleVoiceCoach = usePlayerStore((s) => s.toggleVoiceCoach);
   const goToStep = usePlayerStore((s) => s.goToStep);
-  const speechSupported = isSpeechSynthesisSupported();
 
   const totalSteps = currentForm.steps.length;
 
@@ -129,25 +128,25 @@ export const PlayerControls = () => {
         {/* Right: Voice Coach Checkbox & Step Drill Loop Toggle */}
         <div className="flex items-center gap-2">
           <label
-            title={
-              speechSupported
-                ? 'Voice Coach: speak form & position cues (V)'
-                : 'Voice synthesis is not supported in this browser'
-            }
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-all select-none border ${
-              !speechSupported
-                ? 'bg-slate-900/50 text-slate-500 border-slate-800/50 cursor-not-allowed'
-                : voiceCoachEnabled
-                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40 cursor-pointer'
-                : 'bg-slate-800/80 text-slate-300 border-slate-700/60 hover:bg-slate-700 cursor-pointer'
+            title="Voice Coach: speak form & position cues (V)"
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-all select-none border cursor-pointer ${
+              voiceCoachEnabled
+                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                : 'bg-slate-800/80 text-slate-300 border-slate-700/60 hover:bg-slate-700'
             }`}
           >
             <input
               type="checkbox"
               checked={voiceCoachEnabled}
-              disabled={!speechSupported}
               onChange={(e) => {
+                const nextEnabled = !voiceCoachEnabled;
                 toggleVoiceCoach();
+                if (nextEnabled) {
+                  const step = currentForm.steps[currentStepIndex];
+                  if (step) speakFormStep(currentForm, step, playbackSpeed);
+                } else {
+                  stopVoiceCoach();
+                }
                 e.currentTarget.blur();
               }}
               className="w-3.5 h-3.5 rounded accent-emerald-500 cursor-pointer"

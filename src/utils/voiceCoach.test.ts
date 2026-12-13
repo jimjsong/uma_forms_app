@@ -1,6 +1,8 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, it, expect } from 'vitest';
-import { KICHO_IL_BU } from '../data/poomsaeData';
-import { buildStepNarration } from './voiceCoach';
+import { FORMS_CATALOG, KICHO_IL_BU } from '../data/poomsaeData';
+import { buildStepNarration, stepAudioUrl } from './voiceCoach';
 import { usePlayerStore } from '../store/usePlayerStore';
 
 describe('voiceCoach', () => {
@@ -30,5 +32,16 @@ describe('voiceCoach', () => {
     const step8 = buildStepNarration(KICHO_IL_BU, KICHO_IL_BU.steps[8]);
     expect(step8).toContain('Kihap');
     expect(step8).not.toContain('KI-HAP');
+  });
+
+  it('has a pre-synthesized M4A audio clip for every active form step', () => {
+    for (const form of FORMS_CATALOG.filter((f) => f.steps.length > 0)) {
+      for (const step of form.steps) {
+        const rel = stepAudioUrl(form.id, step.stepNumber).replace(/^\//, '');
+        const abs = path.resolve(process.cwd(), 'public', rel);
+        expect(fs.existsSync(abs), `missing audio clip ${rel}`).toBe(true);
+        expect(fs.statSync(abs).size, `empty audio clip ${rel}`).toBeGreaterThan(1000);
+      }
+    }
   });
 });

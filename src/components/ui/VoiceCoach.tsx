@@ -1,52 +1,48 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { usePlayerStore } from '../../store/usePlayerStore';
-import {
-  buildStepNarration,
-  isSpeechSynthesisSupported,
-  selectPreferredVoice,
-} from '../../utils/voiceCoach';
+import { speakFormStep, stopVoiceCoach } from '../../utils/voiceCoach';
 
 /**
- * Optional Web Speech synthesis narrator that explains the form and each
- * position whenever the user enables the Voice Coach checkbox (off by default).
+ * Optional voice narrator that explains the form and each position whenever
+ * the user enables the Voice Coach checkbox (off by default).
  */
 export const VoiceCoach = () => {
   const voiceCoachEnabled = usePlayerStore((s) => s.voiceCoachEnabled);
   const currentForm = usePlayerStore((s) => s.currentForm);
   const currentStepIndex = usePlayerStore((s) => s.currentStepIndex);
   const playbackSpeed = usePlayerStore((s) => s.playbackSpeed);
+  const isPlaying = usePlayerStore((s) => s.isPlaying);
+
+  const lastSpokenKeyRef = useRef<string | null>(null);
+  const wasPlayingRef = useRef<boolean>(false);
 
   useEffect(() => {
-    if (!isSpeechSynthesisSupported()) return;
-    const synth = window.speechSynthesis;
-
     if (!voiceCoachEnabled) {
-      synth.cancel();
+      lastSpokenKeyRef.current = null;
+      wasPlayingRef.current = isPlaying;
+      stopVoiceCoach();
       return;
     }
 
     const step = currentForm.steps[currentStepIndex];
     if (!step) return;
 
-    synth.cancel();
+    const key = `${currentForm.id}:${step.stepNumber}`;
+    const justStartedPlaying = isPlaying && !wasPlayingRef.current;
+    wasPlayingRef.current = isPlaying;
 
-    const text = buildStepNarration(currentForm, step);
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = 'en-US';
-    utterance.rate = Math.min(1.15, Math.max(0.85, 0.9 + playbackSpeed * 0.15));
-    utterance.pitch = 1.0;
-
-    const voice = selectPreferredVoice(synth.getVoices());
-    if (voice) {
-      utterance.voice = voice;
+    // Speak whenever the step changes, Voice is freshly enabled, or the user hits Play.
+    if (lastSpokenKeyRef.current !== key || justStartedPlaying) {
+      lastSpokenKeyRef.current = key;
+      speakFormStep(currentForm, step, playbackSpeed);
     }
+  }, [voiceCoachEnabled, currentForm, currentStepIndex, playbackSpeed, isPlaying]);
 
-    synth.speak(utterance);
-
+  useEffect(() => {
     return () => {
-      synth.cancel();
+      stopVoiceCoach();
     };
-  }, [voiceCoachEnabled, currentForm, currentStepIndex, playbackSpeed]);
+  }, []);
 
   return null;
 };
