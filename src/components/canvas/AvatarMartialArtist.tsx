@@ -48,7 +48,7 @@ export const AvatarMartialArtist = () => {
   const isMirrorMode = usePlayerStore((s) => s.isMirrorMode);
 
   // Load authentic martial artist sensei model (cache-busted after texture repair)
-  const gltf = useGLTF('/models/sensei.glb?v=9');
+  const gltf = useGLTF('/models/sensei.glb?v=10');
 
   // Clone scene and cache rest poses
   const clonedScene = useMemo(() => {
@@ -362,4 +362,4 @@ export const AvatarMartialArtist = () => {
 };
 
 // Preload sensei model
-useGLTF.preload('/models/sensei.glb?v=9');
+useGLTF.preload('/models/sensei.glb?v=10');
