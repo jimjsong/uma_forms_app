@@ -58,6 +58,27 @@ export function isSpeechSynthesisSupported(): boolean {
   );
 }
 
+export type VoiceCoachStatus = 'idle' | 'speaking' | 'error';
+
+type StatusListener = (status: VoiceCoachStatus, detail?: string) => void;
+const statusListeners = new Set<StatusListener>();
+let currentStatus: VoiceCoachStatus = 'idle';
+let currentStatusDetail: string | undefined;
+
+function emitStatus(status: VoiceCoachStatus, detail?: string): void {
+  currentStatus = status;
+  currentStatusDetail = detail;
+  statusListeners.forEach((fn) => fn(status, detail));
+}
+
+export function subscribeVoiceStatus(listener: StatusListener): () => void {
+  statusListeners.add(listener);
+  listener(currentStatus, currentStatusDetail);
+  return () => {
+    statusListeners.delete(listener);
+  };
+}
+
 // Shared HTMLAudioElement so toggling Voice or hitting Play unlocks autoplay in
 // the user gesture and subsequent step changes play reliably without overlap.
 let sharedAudio: HTMLAudioElement | null = null;
@@ -89,10 +110,14 @@ export function stopVoiceCoach(): void {
     window.speechSynthesis.cancel();
   }
   activeUtterance = null;
+  emitStatus('idle');
 }
 
 function speakWithWebSpeech(text: string, rate: number): void {
-  if (!isSpeechSynthesisSupported()) return;
+  if (!isSpeechSynthesisSupported()) {
+    emitStatus('error', 'Audio playback unavailable in this browser');
+    return;
+  }
   const synth = window.speechSynthesis;
   synth.cancel();
   if (synth.paused) synth.resume();
@@ -107,8 +132,15 @@ function speakWithWebSpeech(text: string, rate: number): void {
     const voice = selectPreferredVoice(synth.getVoices());
     if (voice) utterance.voice = voice;
     activeUtterance = utterance;
+    utterance.onstart = () => emitStatus('speaking');
     utterance.onend = () => {
-      if (activeUtterance === utterance) activeUtterance = null;
+      if (activeUtterance === utterance) {
+        activeUtterance = null;
+        emitStatus('idle');
+      }
+    };
+    utterance.onerror = (e) => {
+      emitStatus('error', e.error || 'Speech synthesis failed');
     };
     synth.speak(utterance);
   }, 60);
@@ -143,14 +175,19 @@ export function speakFormStep(form: Poomsae, step: PoomsaeStep, playbackSpeed: n
   audio.volume = 1.0;
   audio.muted = false;
   audio.playbackRate = rate;
-  audio.load();
+  audio.onplaying = () => emitStatus('speaking');
+  audio.onended = () => emitStatus('idle');
   audio.onerror = () => {
+    emitStatus('error', 'Audio clip decode error');
     speakWithWebSpeech(text, rate);
   };
+  audio.load();
   const playPromise = audio.play();
   if (playPromise && typeof playPromise.catch === 'function') {
     playPromise.catch((err) => {
+      const msg = err instanceof Error ? err.message : String(err);
       console.warn('VoiceCoach audio.play() blocked or unsupported, falling back to Web Speech:', err);
+      emitStatus('error', msg);
       speakWithWebSpeech(text, rate);
     });
   }

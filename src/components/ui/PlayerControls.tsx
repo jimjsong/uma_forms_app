@@ -1,6 +1,12 @@
+import { useEffect, useState } from 'react';
 import { Play, Pause, SkipBack, SkipForward, Repeat, Zap, Volume2, VolumeX } from 'lucide-react';
 import { usePlayerStore } from '../../store/usePlayerStore';
-import { speakFormStep, stopVoiceCoach } from '../../utils/voiceCoach';
+import {
+  speakFormStep,
+  stopVoiceCoach,
+  subscribeVoiceStatus,
+  type VoiceCoachStatus,
+} from '../../utils/voiceCoach';
 
 const SPEEDS = [0.25, 0.5, 0.75, 1.0];
 
@@ -20,6 +26,15 @@ export const PlayerControls = () => {
   const voiceCoachEnabled = usePlayerStore((s) => s.voiceCoachEnabled);
   const toggleVoiceCoach = usePlayerStore((s) => s.toggleVoiceCoach);
   const goToStep = usePlayerStore((s) => s.goToStep);
+  const [voiceStatus, setVoiceStatus] = useState<VoiceCoachStatus>('idle');
+  const [voiceError, setVoiceError] = useState<string | undefined>(undefined);
+
+  useEffect(() => {
+    return subscribeVoiceStatus((status, detail) => {
+      setVoiceStatus(status);
+      setVoiceError(detail);
+    });
+  }, []);
 
   const totalSteps = currentForm.steps.length;
 
@@ -128,10 +143,16 @@ export const PlayerControls = () => {
         {/* Right: Voice Coach Checkbox & Step Drill Loop Toggle */}
         <div className="flex items-center gap-2">
           <label
-            title="Voice Coach: speak form & position cues (V)"
+            title={
+              voiceStatus === 'error' && voiceError
+                ? `Voice Coach error: ${voiceError}`
+                : 'Voice Coach: speak form & position cues (V)'
+            }
             className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-all select-none border cursor-pointer ${
               voiceCoachEnabled
-                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                ? voiceStatus === 'error'
+                  ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+                  : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
                 : 'bg-slate-800/80 text-slate-300 border-slate-700/60 hover:bg-slate-700'
             }`}
           >
@@ -152,11 +173,21 @@ export const PlayerControls = () => {
               className="w-3.5 h-3.5 rounded accent-emerald-500 cursor-pointer"
             />
             {voiceCoachEnabled ? (
-              <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
+              <Volume2
+                className={`w-3.5 h-3.5 ${
+                  voiceStatus === 'speaking'
+                    ? 'text-emerald-300 animate-pulse'
+                    : voiceStatus === 'error'
+                    ? 'text-rose-400'
+                    : 'text-emerald-400'
+                }`}
+              />
             ) : (
               <VolumeX className="w-3.5 h-3.5 text-slate-400" />
             )}
-            <span className="hidden sm:inline">Voice</span>
+            <span className="hidden sm:inline">
+              {voiceCoachEnabled && voiceStatus === 'speaking' ? 'Speaking' : 'Voice'}
+            </span>
           </label>
 
           <button
