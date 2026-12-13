@@ -226,6 +226,50 @@ describe('student poses: punches travel straight to the centre line', () => {
     expect(Math.max(...twists.map(Math.abs))).toBeLessThan(0.5);
   });
 
+  it('rotates both left and right forearms anatomically (thumb sweeping over the top) when punching and chambering', () => {
+    const { solver } = setup();
+    const thumbUpFor = (side: 'Left' | 'Right') => {
+      const thumb = solver.worldPosition(`${side}HandThumb1`);
+      const pinky = solver.worldPosition(`${side}HandPinky1`);
+      return thumb.sub(pinky).normalize().y;
+    };
+
+    for (const techniqueSide of ['left', 'right'] as const) {
+      const punchBone = techniqueSide === 'left' ? 'Left' : 'Right';
+      const reactionBone = techniqueSide === 'left' ? 'Right' : 'Left';
+      let punchMaxThumbY = -Infinity;
+      let punchMinThumbY = Infinity;
+      let reactMaxThumbY = -Infinity;
+      let reactMinThumbY = Infinity;
+
+      for (let i = 0; i <= 20; i++) {
+        applyStudentPose(
+          solver,
+          pose({
+            actionType: 'punch',
+            stanceKind: 'front',
+            stanceLead: techniqueSide,
+            techniqueSide,
+            progress: i / 20,
+          })
+        );
+        const py = thumbUpFor(punchBone);
+        const ry = thumbUpFor(reactionBone);
+        punchMaxThumbY = Math.max(punchMaxThumbY, py);
+        punchMinThumbY = Math.min(punchMinThumbY, py);
+        reactMaxThumbY = Math.max(reactMaxThumbY, ry);
+        reactMinThumbY = Math.min(reactMinThumbY, ry);
+      }
+
+      // Mid-corkscrew, both the punching fist and the chambering reaction fist must
+      // pass through vertical-fist (thumb UP > 0.5) and never twist backwards (thumb DOWN < -0.35).
+      expect(punchMaxThumbY, `${techniqueSide} punch thumb peak`).toBeGreaterThan(0.5);
+      expect(punchMinThumbY, `${techniqueSide} punch thumb floor`).toBeGreaterThan(-0.35);
+      expect(reactMaxThumbY, `${techniqueSide} reaction thumb peak`).toBeGreaterThan(0.5);
+      expect(reactMinThumbY, `${techniqueSide} reaction thumb floor`).toBeGreaterThan(-0.35);
+    }
+  });
+
   it('pulls the reaction fist back to its own hip, not across the body', () => {
     const { solver } = setup();
     applyStudentPose(solver, pose({ actionType: 'punch', techniqueSide: 'left', progress: 1 }));

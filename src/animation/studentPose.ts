@@ -265,12 +265,27 @@ const lerp3 = (a: Vec3, b: Vec3, t: number): Vec3 => [
  * one onto the other keeps the intermediate direction real; exactly antipodal
  * inputs have no plane to rotate in, so they swing through a perpendicular axis.
  */
-const slerpDir = (a: Vec3, b: Vec3, t: number): Vec3 => {
+const slerpDir = (a: Vec3, b: Vec3, t: number, preferredMid?: Vec3): Vec3 => {
   const va = new THREE.Vector3(a[0], a[1], a[2]).normalize();
   const vb = new THREE.Vector3(b[0], b[1], b[2]).normalize();
   const dot = THREE.MathUtils.clamp(va.dot(vb), -1, 1);
   if (dot > 0.9995) return [va.x, va.y, va.z];
   if (dot < -0.9995) {
+    // Antipodal roll (e.g. palm-up chamber <-> palm-down punch): pass through
+    // the anatomical lateral-outside midpoint so the thumb sweeps over the top
+    // (natural pronation/supination) for both left (+X) and right (-X) arms.
+    if (preferredMid) {
+      const mid = new THREE.Vector3(preferredMid[0], preferredMid[1], preferredMid[2]);
+      const tangent = mid.addScaledVector(va, -mid.dot(va));
+      if (tangent.lengthSq() > 1e-6) {
+        tangent.normalize();
+        const swung = va
+          .clone()
+          .multiplyScalar(Math.cos(Math.PI * t))
+          .addScaledVector(tangent, Math.sin(Math.PI * t));
+        return [swung.x, swung.y, swung.z];
+      }
+    }
     const axis = new THREE.Vector3(1, 0, 0).cross(va);
     if (axis.lengthSq() < 1e-6) axis.set(0, 1, 0).cross(va);
     const swung = va.clone().applyAxisAngle(axis.normalize(), Math.PI * t);
@@ -293,10 +308,10 @@ const slerpDir = (a: Vec3, b: Vec3, t: number): Vec3 => {
  * keeps the fist in front of the body the whole way, which is the path the
  * technique actually travels.
  */
-const sweepArm = (a: ArmTarget, b: ArmTarget, t: number): ArmTarget => {
+const sweepArm = (a: ArmTarget, b: ArmTarget, t: number, side: TechniqueSide): ArmTarget => {
   const ct = clamp01(t);
   const bow = 0.16 * Math.sin(Math.PI * ct);
-  const straight = lerpArm(a, b, ct);
+  const straight = lerpArm(a, b, ct, side);
   if (straight.blend) {
     return {
       ...straight,
@@ -309,13 +324,14 @@ const sweepArm = (a: ArmTarget, b: ArmTarget, t: number): ArmTarget => {
   };
 };
 
-const lerpArm = (a: ArmTarget, b: ArmTarget, t: number): ArmTarget => {
+const lerpArm = (a: ArmTarget, b: ArmTarget, t: number, side: TechniqueSide): ArmTarget => {
   const ct = clamp01(t);
   const needsDeferredBlend = Boolean(a.reach || b.reach || a.blend || b.blend);
+  const lateralMid: Vec3 = [sideSign(side), 0, 0];
   return {
     wrist: lerp3(a.wrist, b.wrist, ct),
     pole: slerpDir(a.pole, b.pole, ct),
-    rollUp: slerpDir(a.rollUp, b.rollUp, ct),
+    rollUp: slerpDir(a.rollUp, b.rollUp, ct, lateralMid),
     ...(needsDeferredBlend ? { blend: { a, b, t: ct } } : {}),
   };
 };
@@ -830,9 +846,9 @@ export function armTargetsAt(input: StudentPoseInput, progress: number): ArmTarg
   if (input.actionType === 'punch') {
     const mix = powerCurve(p, 0.55);
     return pack(
-      lerpArm(hipChamber(side, pelvisDrop), punchFinish(side), mix),
+      lerpArm(hipChamber(side, pelvisDrop), punchFinish(side), mix, side),
       // The reaction fist pulls back to the rib cage as the punch lands.
-      lerpArm(pullIn(offSide), hipChamber(offSide, pelvisDrop), powerCurve(p, 0.35, 0.15))
+      lerpArm(pullIn(offSide), hipChamber(offSide, pelvisDrop), powerCurve(p, 0.35, 0.15), offSide)
     );
   }
 
@@ -840,11 +856,11 @@ export function armTargetsAt(input: StudentPoseInput, progress: number): ArmTarg
     const { chamber, finish } = blockTargets(input.blockHeight ?? 'low', side);
     const mix = powerCurve(p, 0.5, 0.3);
     return pack(
-      sweepArm(chamber, finish, mix),
+      sweepArm(chamber, finish, mix, side),
       // A low block's other hand travels too — in front of the hips, then onto
       // the ribs. The other blocks hold a rib-height chamber matching pelvisDrop.
       (input.blockHeight ?? 'low') === 'low'
-        ? lerpArm(crossHip(offSide), ribGuard(offSide), mix)
+        ? lerpArm(crossHip(offSide), ribGuard(offSide), mix, offSide)
         : hipChamber(offSide, pelvisDrop)
     );
   }
@@ -856,8 +872,8 @@ export function armTargetsAt(input: StudentPoseInput, progress: number): ArmTarg
     const chamberMix =
       p <= KICK_PHASE.impactEnd ? 0 : smoothstep((p - KICK_PHASE.impactEnd) / (1 - KICK_PHASE.impactEnd));
     return pack(
-      lerpArm(guardArm(side), punchFinish(side), punchMix),
-      lerpArm(guardArm(offSide), hipChamber(offSide, pelvisDrop), chamberMix)
+      lerpArm(guardArm(side), punchFinish(side), punchMix, side),
+      lerpArm(guardArm(offSide), hipChamber(offSide, pelvisDrop), chamberMix, offSide)
     );
   }
 
@@ -963,7 +979,15 @@ function applyArms(
       if (rollFrom.lengthSq() > 1e-6 && rollTo.lengthSq() > 1e-6) {
         const a = rollFrom.normalize();
         const b = rollTo.normalize();
-        const angle = Math.atan2(new THREE.Vector3().crossVectors(a, b).dot(axis), a.dot(b));
+        const dotAB = THREE.MathUtils.clamp(a.dot(b), -1, 1);
+        let angle = Math.atan2(new THREE.Vector3().crossVectors(a, b).dot(axis), dotAB);
+        if (dotAB < -0.95) {
+          // Antipodal entry roll: guarantee the midpoint passes laterally outward
+          // (thumb sweeping over the top) instead of picking an arbitrary sign.
+          const lateral = dirToWorld([sideSign(armSide), 0, 0]);
+          const posMid = a.clone().applyAxisAngle(axis, Math.PI * 0.5);
+          angle = posMid.dot(lateral) >= 0 ? Math.PI : -Math.PI;
+        }
         roll = a.clone().applyAxisAngle(axis, angle * blend);
       }
     }
