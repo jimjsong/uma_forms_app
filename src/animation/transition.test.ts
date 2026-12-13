@@ -345,4 +345,51 @@ describe('step-boundary transitions', () => {
       expect(minFootSeparation, `step ${from}->${to} sweeping back foot clearance`).toBeGreaterThan(0.6);
     }
   });
+
+  it('transitions seamlessly from the final step of Kicho Il Bu back to Jumbi (Baro)', () => {
+    const steps = FORMS_CATALOG.find((f) => f.id === 'kicho-1')!.steps;
+    const lastStep = steps[steps.length - 1];
+    const readyStep = steps[0];
+
+    rig.root.position.set(lastStep.floorPosition[0] * 0.75, 0, lastStep.floorPosition[1] * 0.75);
+    rig.root.rotation.y = THREE.MathUtils.degToRad(lastStep.bodyRotationY);
+    rig.root.updateMatrixWorld(true);
+    const prevInput = studentPoseInputForStep(lastStep, 1);
+    applyStudentPose(solver, prevInput);
+
+    const prevJoints: Record<string, THREE.Vector3> = {};
+    for (const j of joints) prevJoints[j] = solver.worldPosition(j, new THREE.Vector3());
+    const prevAnkleWorld = { left: prevJoints.LeftFoot.clone(), right: prevJoints.RightFoot.clone() };
+    const prevFinish = finishStanceState(prevInput, 1);
+    const targetRoot = new THREE.Matrix4()
+      .makeRotationY(THREE.MathUtils.degToRad(readyStep.bodyRotationY))
+      .setPosition(readyStep.floorPosition[0] * 0.75, 0, readyStep.floorPosition[1] * 0.75);
+
+    const entry = {
+      prevAnkleWorld,
+      prevPelvisDrop: prevFinish.pelvisDrop,
+      prevTorsoYawDeg: prevFinish.torsoYawDeg,
+      prevArms: armTargetsAt(prevInput, 1),
+      window: ENTRY_WINDOW,
+      footTravel: footTravelForStep(lastStep, readyStep),
+      targetRoot,
+    };
+
+    const startInput = studentPoseInputForStep(readyStep, 0);
+    startInput.entry = entry;
+    applyStudentPose(solver, startInput);
+    for (const j of joints) {
+      expect(solver.worldPosition(j, new THREE.Vector3()).distanceTo(prevJoints[j]), `Baro seam ${j}`).toBeLessThanOrEqual(0.02);
+    }
+
+    // Converges cleanly to Jumbi on the start mark at p=1.
+    rig.root.position.set(0, 0, 0);
+    rig.root.rotation.y = 0;
+    rig.root.updateMatrixWorld(true);
+    const endInput = studentPoseInputForStep(readyStep, 1);
+    endInput.entry = entry;
+    applyStudentPose(solver, endInput);
+    expect(Math.abs(solver.worldPosition('LeftFoot').z)).toBeLessThan(0.01);
+    expect(Math.abs(solver.worldPosition('RightFoot').z)).toBeLessThan(0.01);
+  });
 });

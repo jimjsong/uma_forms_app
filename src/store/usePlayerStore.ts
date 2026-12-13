@@ -49,14 +49,31 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   showFootwork: true,
   showStanceGuide: true,
 
-  play: () => set({ isPlaying: true }),
+  play: () => {
+    const { currentForm, currentStepIndex, progress } = get();
+    if (currentStepIndex >= currentForm.steps.length - 1 && progress >= 0.99) {
+      set({ currentStepIndex: 0, progress: 0, isPlaying: true });
+    } else {
+      set({ isPlaying: true });
+    }
+  },
   pause: () => set({ isPlaying: false }),
-  togglePlay: () => set((state) => ({ isPlaying: !state.isPlaying })),
+  togglePlay: () => {
+    const { isPlaying, currentForm, currentStepIndex, progress } = get();
+    if (!isPlaying && currentStepIndex >= currentForm.steps.length - 1 && progress >= 0.99) {
+      set({ currentStepIndex: 0, progress: 0, isPlaying: true });
+    } else {
+      set({ isPlaying: !isPlaying });
+    }
+  },
 
   nextStep: () => {
     const { currentForm, currentStepIndex } = get();
     if (currentStepIndex < currentForm.steps.length - 1) {
       set({ currentStepIndex: currentStepIndex + 1, progress: 0 });
+    } else if (currentForm.steps.length > 0) {
+      // Baro: wrap smoothly from the final stance back to Step 0 (Ready Stance / Jumbi).
+      set({ currentStepIndex: 0, progress: 0 });
     }
   },
 

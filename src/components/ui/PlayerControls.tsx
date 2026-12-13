@@ -108,12 +108,15 @@ export const PlayerControls = () => {
             {isPlaying ? <Pause className="w-6 h-6" /> : <Play className="w-6 h-6 translate-x-0.5" />}
           </button>
 
-          {/* Next Step */}
+          {/* Next Step (wraps back to Jumbi / Baro on the final step) */}
           <button
             onClick={nextStep}
-            disabled={currentStepIndex === totalSteps - 1}
-            title="Next Step (Right Arrow)"
-            className="p-2.5 rounded-full bg-slate-800 hover:bg-slate-700 disabled:opacity-30 disabled:hover:bg-slate-800 text-slate-200 transition-all active:scale-95"
+            title={
+              currentStepIndex === totalSteps - 1
+                ? 'Return to Ready Stance / Baro (Right Arrow)'
+                : 'Next Step (Right Arrow)'
+            }
+            className="p-2.5 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-200 transition-all active:scale-95"
           >
             <SkipForward className="w-5 h-5" />
           </button>

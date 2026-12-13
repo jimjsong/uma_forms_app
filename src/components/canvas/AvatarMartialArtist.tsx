@@ -177,9 +177,16 @@ export const AvatarMartialArtist = () => {
           step = form.steps[stepIndex];
           pLive = 0;
         } else {
-          pLive = 1.0;
-          state.setProgress(1.0);
+          // End of form: smoothly perform Baro (return to Step 0 Ready Stance) and pause cleanly.
+          state.nextStep();
           state.pause();
+          stepIndex = 0;
+          step = form.steps[0];
+          stepInRef.current = {
+            elapsedSec: 0,
+            durSec: STEP_IN_BASE_SEC / Math.max(0.25, speed),
+          };
+          pLive = 0;
         }
       } else {
         pLive = nextP;
