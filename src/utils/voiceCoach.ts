@@ -32,9 +32,9 @@ export function buildStepNarration(form: Poomsae, step: PoomsaeStep): string {
   return normalizeForSpeech(parts.join(' '));
 }
 
-/** Public URL for a pre-synthesized step audio clip (works in all browsers & webviews). */
+/** Public URL for a pre-synthesized step MP3 clip (works in open-source Chromium, Safari, Chrome, iOS, Android). */
 export function stepAudioUrl(formId: string, stepNumber: number): string {
-  return `/audio/${formId}/step-${stepNumber}.m4a`;
+  return `/audio/${formId}/step-${stepNumber}.mp3`;
 }
 
 /** Picks a natural-sounding English voice when available in the browser. */
@@ -140,13 +140,17 @@ export function speakFormStep(form: Poomsae, step: PoomsaeStep, playbackSpeed: n
   }
 
   audio.src = stepAudioUrl(form.id, step.stepNumber);
+  audio.volume = 1.0;
+  audio.muted = false;
   audio.playbackRate = rate;
+  audio.load();
   audio.onerror = () => {
     speakWithWebSpeech(text, rate);
   };
   const playPromise = audio.play();
   if (playPromise && typeof playPromise.catch === 'function') {
-    playPromise.catch(() => {
+    playPromise.catch((err) => {
+      console.warn('VoiceCoach audio.play() blocked or unsupported, falling back to Web Speech:', err);
       speakWithWebSpeech(text, rate);
     });
   }

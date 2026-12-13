@@ -34,7 +34,7 @@ describe('voiceCoach', () => {
     expect(step8).not.toContain('KI-HAP');
   });
 
-  it('has a pre-synthesized M4A audio clip for every active form step', () => {
+  it('has a pre-synthesized MP3 audio clip for every active form step', () => {
     for (const form of FORMS_CATALOG.filter((f) => f.steps.length > 0)) {
       for (const step of form.steps) {
         const rel = stepAudioUrl(form.id, step.stepNumber).replace(/^\//, '');
