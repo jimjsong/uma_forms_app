@@ -2,6 +2,7 @@ import { Canvas, useThree } from '@react-three/fiber';
 import { ContactShadows } from '@react-three/drei';
 import { useEffect } from 'react';
 import { CameraController } from './CameraController';
+import { DojoBackWall } from './DojoBackWall';
 import { FloorMat } from './FloorMat';
 import { MartialArtist } from './MartialArtist';
 
@@ -62,6 +63,9 @@ export const Scene = () => {
 
         {/* Dojang Mat & Footprint Vectors */}
         <FloorMat />
+
+        {/* Dojang Back Wall with UMA Watermark */}
+        <DojoBackWall />
 
         {/* 3D Animated Taekwondo Practitioner */}
         <MartialArtist />
