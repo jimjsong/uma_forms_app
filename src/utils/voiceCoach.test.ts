@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { FORMS_CATALOG, KICHO_IL_BU } from '../data/poomsaeData';
-import { buildStepNarration, stepAudioUrl } from './voiceCoach';
+import { buildStepNarration, isVoiceCoachSpeaking, stepAudioUrl, stopVoiceCoach } from './voiceCoach';
 import { usePlayerStore } from '../store/usePlayerStore';
 
 describe('voiceCoach', () => {
@@ -43,5 +43,10 @@ describe('voiceCoach', () => {
         expect(fs.statSync(abs).size, `empty audio clip ${rel}`).toBeGreaterThan(1000);
       }
     }
+  });
+
+  it('reports not speaking when stopped or idle', () => {
+    stopVoiceCoach();
+    expect(isVoiceCoachSpeaking()).toBe(false);
   });
 });

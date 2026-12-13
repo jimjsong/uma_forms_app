@@ -7,6 +7,7 @@ import { usePlayerStore } from '../../store/usePlayerStore';
 import { PoseSolver } from '../../animation/kinematics';
 import { applyStudentPose, armTargetsAt, finishStanceState, orbitXZ, type TransitionEntry } from '../../animation/studentPose';
 import { footTravelForStep, studentPoseInputForStep } from '../../animation/stepPose';
+import { isVoiceCoachSpeaking } from '../../utils/voiceCoach';
 
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -166,7 +167,11 @@ export const AvatarMartialArtist = () => {
       const stepDuration = Math.max(1.2, step.endTime - step.startTime);
       const nextP = pLive + (delta * speed) / stepDuration;
       if (nextP >= 1.0) {
-        if (looping) {
+        if (state.voiceCoachEnabled && isVoiceCoachSpeaking()) {
+          // Hold the completed stance until this position's audio explanation finishes.
+          pLive = 1.0;
+          state.setProgress(1.0);
+        } else if (looping) {
           pLive = 0;
           state.setProgress(0);
         } else if (stepIndex < form.steps.length - 1) {

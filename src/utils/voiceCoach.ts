@@ -79,6 +79,29 @@ export function subscribeVoiceStatus(listener: StatusListener): () => void {
   };
 }
 
+/**
+ * Returns true while the current position's narration is actively playing (or
+ * still starting up within the initial load grace window), so continuous
+ * playback can hold the finished stance until the explanation ends.
+ */
+export function isVoiceCoachSpeaking(): boolean {
+  if (currentStatus === 'speaking') {
+    if (sharedAudio && sharedAudio.ended) {
+      emitStatus('idle');
+      return false;
+    }
+    return true;
+  }
+  if (pendingSpeechTimer !== null || activeUtterance !== null) {
+    return true;
+  }
+  // Brief grace window while HTMLAudioElement starts loading/buffering a newly triggered clip.
+  if (activeSpokenKey !== null && Date.now() - activeSpokenAt < 800) {
+    return true;
+  }
+  return false;
+}
+
 // Shared HTMLAudioElement so toggling Voice or hitting Play unlocks autoplay in
 // the user gesture and subsequent step changes play reliably without overlap.
 let sharedAudio: HTMLAudioElement | null = null;
@@ -176,8 +199,12 @@ export function speakFormStep(form: Poomsae, step: PoomsaeStep, playbackSpeed: n
   audio.muted = false;
   audio.playbackRate = rate;
   audio.onplaying = () => emitStatus('speaking');
-  audio.onended = () => emitStatus('idle');
+  audio.onended = () => {
+    activeSpokenKey = null;
+    emitStatus('idle');
+  };
   audio.onerror = () => {
+    activeSpokenKey = null;
     emitStatus('error', 'Audio clip decode error');
     speakWithWebSpeech(text, rate);
   };
