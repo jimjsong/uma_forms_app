@@ -1,16 +1,10 @@
 import { useState, useEffect } from 'react';
-import { Download, HelpCircle, ChevronDown, Check, Activity, Sliders, ExternalLink } from 'lucide-react';
+import { Download, HelpCircle, ChevronDown, Check, ExternalLink } from 'lucide-react';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { FORMS_CATALOG } from '../../data/poomsaeData';
 import { UMA_SCHOOL_URL } from '../canvas/DojoBackWall';
 
-export const Header = ({
-  onOpenAudit,
-  onOpenEditor,
-}: {
-  onOpenAudit?: () => void;
-  onOpenEditor?: () => void;
-}) => {
+export const Header = () => {
   const currentForm = usePlayerStore((s) => s.currentForm);
   const selectForm = usePlayerStore((s) => s.selectForm);
 
@@ -87,30 +81,6 @@ export const Header = ({
             <span className="hidden md:inline">uma-musado.com</span>
             <span className="md:hidden">UMA</span>
           </a>
-
-          {/* Authoring Pose Editor Button */}
-          {onOpenEditor && (
-            <button
-              onClick={onOpenEditor}
-              title="3D Pose & Transition Authoring Editor (Shift+E)"
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/40 text-amber-300 text-xs font-semibold transition-all"
-            >
-              <Sliders className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Editor</span>
-            </button>
-          )}
-
-          {/* Diagnostic Audit Mode Button */}
-          {onOpenAudit && (
-            <button
-              onClick={onOpenAudit}
-              title="Character Diagnostic Audit (Shift+D)"
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/40 text-indigo-300 text-xs font-semibold transition-all"
-            >
-              <Activity className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Audit</span>
-            </button>
-          )}
 
           {/* PWA Install Button */}
           <button

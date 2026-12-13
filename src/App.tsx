@@ -104,10 +104,7 @@ export function App() {
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-slate-950 font-sans select-none flex flex-col">
       {/* Top Header Bar */}
-      <Header
-        onOpenAudit={() => handleSetViewMode('audit')}
-        onOpenEditor={() => handleSetViewMode('editor')}
-      />
+      <Header />
 
       {/* 3D Interactive Canvas Scene (Reserved Viewport Above Controls) */}
       <main className="flex-1 w-full relative min-h-0 pt-14 sm:pt-16 pb-2">

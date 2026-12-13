@@ -7,7 +7,7 @@ import { usePlayerStore } from '../../store/usePlayerStore';
 import { PoseSolver } from '../../animation/kinematics';
 import { applyStudentPose, armTargetsAt, finishStanceState, orbitXZ, type TransitionEntry } from '../../animation/studentPose';
 import { footTravelForStep, studentPoseInputForStep } from '../../animation/stepPose';
-import { isVoiceCoachSpeaking } from '../../utils/voiceCoach';
+import { isVoiceCoachSpeaking, playKihapSfx } from '../../utils/voiceCoach';
 
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -108,6 +108,7 @@ export const AvatarMartialArtist = () => {
   // ── Step-boundary transition state ──────────────────────────────────────
   const prevFormIdRef = useRef<string | null>(null);
   const prevStepIndexRef = useRef<number>(-1);
+  const lastKihapKeyRef = useRef<string | null>(null);
   const entryRef = useRef<TransitionEntry | null>(null);
   const lastPoseInputRef = useRef<ReturnType<typeof studentPoseInputForStep> | null>(null);
   /**
@@ -158,6 +159,7 @@ export const AvatarMartialArtist = () => {
       entryRef.current = null;
       stepInRef.current = null;
       lastPoseInputRef.current = null;
+      lastKihapKeyRef.current = null;
     }
     prevFormIdRef.current = form.id;
 
@@ -280,6 +282,17 @@ export const AvatarMartialArtist = () => {
     }
 
     const p = THREE.MathUtils.clamp(stepChangedThisFrame ? 0 : pLive, 0, 1);
+
+    // Trigger standalone Kihap! shout SFX at punch impact (independent of Voice Coach).
+    const kihapKey = `${form.id}:${step.stepNumber}`;
+    if (!step.kiahp || p < 0.2) {
+      if (lastKihapKeyRef.current === kihapKey && p < 0.2) {
+        lastKihapKeyRef.current = null;
+      }
+    } else if (p >= 0.65 && lastKihapKeyRef.current !== kihapKey) {
+      lastKihapKeyRef.current = kihapKey;
+      playKihapSfx();
+    }
 
     // Clear entry once the glide window finishes (or when looping a single step).
     if (entryRef.current && p >= entryRef.current.window) {

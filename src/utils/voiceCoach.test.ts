@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { FORMS_CATALOG, KICHO_IL_BU } from '../data/poomsaeData';
-import { buildStepNarration, isVoiceCoachSpeaking, stepAudioUrl, stopVoiceCoach } from './voiceCoach';
+import { buildStepNarration, isVoiceCoachSpeaking, KIHAP_SFX_URL, stepAudioUrl, stopVoiceCoach } from './voiceCoach';
 import { usePlayerStore } from '../store/usePlayerStore';
 
 describe('voiceCoach', () => {
@@ -48,5 +48,11 @@ describe('voiceCoach', () => {
   it('reports not speaking when stopped or idle', () => {
     stopVoiceCoach();
     expect(isVoiceCoachSpeaking()).toBe(false);
+  });
+
+  it('has a standalone Kihap sound effect MP3 file on disk', () => {
+    const abs = path.resolve(process.cwd(), 'public', KIHAP_SFX_URL.replace(/^\//, ''));
+    expect(fs.existsSync(abs)).toBe(true);
+    expect(fs.statSync(abs).size).toBeGreaterThan(1000);
   });
 });

@@ -1,12 +1,10 @@
-import { Eye, ArrowLeft, ArrowRight, ArrowUp, FlipHorizontal, Footprints } from 'lucide-react';
+import { Eye, ArrowLeft, ArrowRight, ArrowUp, Footprints } from 'lucide-react';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { CameraPreset } from '../../types';
 
 export const CameraToolbar = () => {
   const cameraPreset = usePlayerStore((s) => s.cameraPreset);
   const setCameraPreset = usePlayerStore((s) => s.setCameraPreset);
-  const isMirrorMode = usePlayerStore((s) => s.isMirrorMode);
-  const toggleMirror = usePlayerStore((s) => s.toggleMirror);
   const showFootwork = usePlayerStore((s) => s.showFootwork);
   const toggleFootwork = usePlayerStore((s) => s.toggleFootwork);
 
@@ -45,19 +43,6 @@ export const CameraToolbar = () => {
       </div>
 
       <div className="w-full h-px bg-slate-800 my-0.5" />
-
-      {/* Mirror Mode Button */}
-      <button
-        onClick={toggleMirror}
-        title="Mirror Mode (Follow along like a gym mirror)"
-        className={`p-2 rounded-xl flex items-center justify-center transition-all ${
-          isMirrorMode
-            ? 'bg-amber-500 text-slate-950 font-bold shadow-md shadow-amber-500/30 ring-2 ring-amber-400/50'
-            : 'text-slate-300 hover:text-white hover:bg-slate-800/80'
-        }`}
-      >
-        <FlipHorizontal className="w-4 h-4" />
-      </button>
 
       {/* Footwork Grid Toggle */}
       <button

@@ -32,6 +32,8 @@ export function buildStepNarration(form: Poomsae, step: PoomsaeStep): string {
   return normalizeForSpeech(parts.join(' '));
 }
 
+export const KIHAP_SFX_URL = '/audio/sfx/kihap.mp3';
+
 /** Public URL for a pre-synthesized step MP3 clip (works in open-source Chromium, Safari, Chrome, iOS, Android). */
 export function stepAudioUrl(formId: string, stepNumber: number): string {
   return `/audio/${formId}/step-${stepNumber}.mp3`;
@@ -105,10 +107,33 @@ export function isVoiceCoachSpeaking(): boolean {
 // Shared HTMLAudioElement so toggling Voice or hitting Play unlocks autoplay in
 // the user gesture and subsequent step changes play reliably without overlap.
 let sharedAudio: HTMLAudioElement | null = null;
+let kihapAudio: HTMLAudioElement | null = null;
 let activeUtterance: SpeechSynthesisUtterance | null = null;
 let pendingSpeechTimer: number | null = null;
 let activeSpokenKey: string | null = null;
 let activeSpokenAt = 0;
+
+/**
+ * Plays the standalone Kihap! shout sound effect at the punch apex of Kihap
+ * steps (independent of the optional Voice Coach narration toggle).
+ */
+export function playKihapSfx(): void {
+  if (typeof window === 'undefined' || typeof Audio === 'undefined') return;
+  if (!kihapAudio) {
+    kihapAudio = new Audio(KIHAP_SFX_URL);
+    kihapAudio.preload = 'auto';
+  }
+  kihapAudio.pause();
+  kihapAudio.currentTime = 0;
+  kihapAudio.volume = 1.0;
+  kihapAudio.muted = false;
+  const playPromise = kihapAudio.play();
+  if (playPromise && typeof playPromise.catch === 'function') {
+    playPromise.catch(() => {
+      // Autoplay blocked before user interaction; silently ignore.
+    });
+  }
+}
 
 function getSharedAudio(): HTMLAudioElement | null {
   if (typeof window === 'undefined' || typeof Audio === 'undefined') return null;
