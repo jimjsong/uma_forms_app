@@ -51,7 +51,7 @@ export interface PoomsaeStep {
    * `-180` for a 180° clockwise turn). Defaults to shortest angular path.
    */
   turnDeltaDeg?: number;
-  stanceType: 'walking' | 'front' | 'back' | 'tiger' | 'ready' | 'charyeot';
+  stanceType: 'walking' | 'front' | 'back' | 'horse' | 'tiger' | 'ready' | 'charyeot';
   /** Optional tweak of this step's stance geometry, merged over the shared kind. */
   stanceOverride?: StanceOverride;
   actionType: 'block' | 'punch' | 'kick' | 'strike' | 'ready';

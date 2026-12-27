@@ -23,6 +23,8 @@ export function stanceKindForStep(step: PoomsaeStep): StanceKind {
       return 'front';
     case 'back':
       return 'back';
+    case 'horse':
+      return 'horse';
     case 'ready':
     case 'charyeot':
       return 'parallel';

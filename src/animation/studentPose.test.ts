@@ -621,6 +621,38 @@ describe('student poses: blocks finish where the textbook says', () => {
     }
   });
 
+  it('rises close in front of the body with a bent elbow throughout the high block (never extending forward like a punch)', () => {
+    const { solver } = setup();
+    for (const side of ['left', 'right'] as const) {
+      const bone = side === 'left' ? 'Left' : 'Right';
+      const full = solver.length(`${bone}Arm`, `${bone}ForeArm`) + solver.length(`${bone}ForeArm`, `${bone}Hand`);
+      let prevHeight = -Infinity;
+      for (let i = 0; i <= 20; i++) {
+        const p = i / 20;
+        applyStudentPose(
+          solver,
+          pose({
+            actionType: 'block',
+            blockHeight: 'high',
+            stanceKind: 'front',
+            stanceLead: side,
+            techniqueSide: side,
+            progress: p,
+          })
+        );
+        const fist = bodyFrame(solver, solver.worldPosition(`${bone}Hand`));
+        const reach = solver.length(`${bone}Arm`, `${bone}Hand`);
+        // Never shoots straight out forward like a punch mid-motion.
+        expect(fist.forward, `${side} high block forward @p=${p.toFixed(2)}`).toBeLessThan(0.27);
+        // Elbow stays bent throughout the rise.
+        expect(reach, `${side} high block reach @p=${p.toFixed(2)}`).toBeLessThan(full * 0.95);
+        // Smooth upward rise from chamber to forehead.
+        expect(fist.height).toBeGreaterThanOrEqual(prevHeight - 0.01);
+        prevHeight = fist.height;
+      }
+    }
+  });
+
   it('drives high punches clearly higher than middle punches at face height on the centre line', () => {
     const { solver: midSolver } = setup();
     applyStudentPose(
@@ -673,9 +705,76 @@ describe('student poses: blocks finish where the textbook says', () => {
 });
 
 describe('student poses: bodily integrity across every configuration', () => {
+  it('builds a balanced 50/50 Horseback Riding Stance with parallel sideways feet and a straight Middle Side Punch', () => {
+    for (const side of ['left', 'right'] as const) {
+      const { solver } = setup();
+      applyStudentPose(
+        solver,
+        pose({
+          actionType: 'punch',
+          blockHeight: 'middle',
+          stanceKind: 'horse',
+          stanceLead: side,
+          techniqueSide: side,
+          progress: 1,
+        })
+      );
+
+      const leadBone = side === 'left' ? 'Left' : 'Right';
+      const rearBone = side === 'left' ? 'Right' : 'Left';
+      const lFoot = solver.worldPosition('LeftFoot');
+      const rFoot = solver.worldPosition('RightFoot');
+      const hips = solver.worldPosition('Hips');
+
+      // Symmetric 50/50 wide straddle centered on x = 0, with both feet parallel pointing sideways.
+      expect(Math.abs(lFoot.z + rFoot.z)).toBeLessThan(0.03);
+      expect(Math.abs(lFoot.z - rFoot.z)).toBeGreaterThan(0.65);
+      expect(Math.abs(lFoot.x)).toBeLessThan(0.03);
+      expect(Math.abs(rFoot.x)).toBeLessThan(0.03);
+
+      const expectedSideX = side === 'right' ? 1 : -1;
+      for (const foot of ['Left', 'Right'] as const) {
+        const ankle = solver.worldPosition(`${foot}Foot`);
+        const toe = solver.worldPosition(`${foot}ToeBase`);
+        const dir = toe.clone().sub(ankle);
+        dir.y = 0;
+        dir.normalize();
+        expect(dir.x * expectedSideX).toBeGreaterThan(0.95);
+        expect(Math.abs(dir.z)).toBeLessThan(0.15);
+      }
+
+      // Deep symmetric knee bend (< 130° interior on both legs).
+      for (const leg of ['Left', 'Right'] as const) {
+        const hip = solver.worldPosition(`${leg}UpLeg`);
+        const knee = solver.worldPosition(`${leg}Leg`);
+        const ankle = solver.worldPosition(`${leg}Foot`);
+        const ang = THREE.MathUtils.radToDeg(
+          Math.acos(THREE.MathUtils.clamp(hip.clone().sub(knee).normalize().dot(ankle.clone().sub(knee).normalize()), -1, 1))
+        );
+        expect(ang).toBeLessThan(130);
+        expect(ang).toBeGreaterThan(80);
+      }
+
+      // Lead arm punches straight ahead (+Z) at middle height; off-arm chambers tightly at ribs.
+      const punchHand = solver.worldPosition(`${leadBone}Hand`);
+      const reactHand = solver.worldPosition(`${rearBone}Hand`);
+      expect(punchHand.z - hips.z).toBeGreaterThan(0.5);
+      expect(Math.abs(punchHand.x)).toBeLessThan(0.15);
+      expect(punchHand.y).toBeGreaterThan(1.0);
+      expect(punchHand.y).toBeLessThan(1.3);
+      expect(reactHand.z).toBeLessThan(hips.z);
+    }
+  });
+
   it('keeps every foot on or above the mat and every pose finite', () => {
     const { solver } = setup();
-    const stances: Array<'walking' | 'front' | 'back' | 'parallel'> = ['walking', 'front', 'back', 'parallel'];
+    const stances: Array<'walking' | 'front' | 'back' | 'horse' | 'parallel'> = [
+      'walking',
+      'front',
+      'back',
+      'horse',
+      'parallel',
+    ];
     const actions: Array<'block' | 'punch' | 'kick'> = ['block', 'punch', 'kick'];
     const progress = [0, 0.15, 0.3, 0.5, 0.65, 0.8, 1];
 

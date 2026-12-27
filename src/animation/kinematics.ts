@@ -185,8 +185,13 @@ export class PoseSolver {
    * Rotates a limb about its own length axis so that its "rest up" reference
    * axis aims as close as possible at `desiredWorldDir`. Use this to control the
    * roll of a forearm (palm up/down) without disturbing where the joint points.
+   *
+   * When `maxParentTwistRad` is supplied and the required axial twist exceeds it
+   * (e.g. ~180° on a vertical Middle Block, which causes linear-blend-skinning
+   * "candy-wrapper" collapse at the elbow crease), the excess twist is smoothly
+   * distributed onto the child bone (wrist/hand) about the exact same limb axis.
    */
-  alignRoll(name: string, desiredWorldDir: THREE.Vector3): boolean {
+  alignRoll(name: string, desiredWorldDir: THREE.Vector3, maxParentTwistRad?: number): boolean {
     const bone = this.bones.get(name);
     const childName = this.childName(name);
     if (!bone || !childName) return false;
@@ -210,6 +215,12 @@ export class PoseSolver {
       THREE.MathUtils.clamp(from.dot(to), -1, 1)
     );
     if (Math.abs(angle) < 1e-5) return true;
+    if (maxParentTwistRad !== undefined && Math.abs(angle) > maxParentTwistRad) {
+      const parentAngle = Math.sign(angle) * maxParentTwistRad;
+      const childAngle = angle - parentAngle;
+      this.rotateAboutWorldAxis(name, axis, parentAngle);
+      return this.rotateAboutWorldAxis(childName, axis, childAngle);
+    }
     return this.rotateAboutWorldAxis(name, axis, angle);
   }
 

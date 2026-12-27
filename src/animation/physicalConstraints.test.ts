@@ -238,8 +238,16 @@ describe('physical constraints', () => {
           applyStudentPose(solver, studentPoseInputForStep(step, p));
           rig.root.updateMatrixWorld(true);
 
-          // Body forward vector (+Z in root frame when root rotation is 0).
-          const bodyFwd = new THREE.Vector3(0, 0, 1);
+          // Anatomical pelvis forward vector (equals +Z for square stances, rotates
+          // sideways with Hips for Back Stance and Horseback Riding Stance).
+          const pelvisLateral = solver
+            .worldPosition('RightUpLeg', new THREE.Vector3())
+            .sub(solver.worldPosition('LeftUpLeg', new THREE.Vector3()));
+          pelvisLateral.y = 0;
+          const bodyFwd =
+            pelvisLateral.lengthSq() > 1e-6
+              ? new THREE.Vector3(0, 1, 0).cross(pelvisLateral.normalize()).normalize()
+              : new THREE.Vector3(0, 0, 1);
           for (const side of ['Left', 'Right'] as const) {
             const hip = solver.worldPosition(`${side}UpLeg`, new THREE.Vector3());
             const knee = solver.worldPosition(`${side}Leg`, new THREE.Vector3());

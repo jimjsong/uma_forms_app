@@ -139,14 +139,23 @@ describe('curriculum: every step poses the real rig without breaking it', () => 
     for (const step of allSteps.filter((s) => s.actionType === 'punch')) {
       applyStudentPose(solver, studentPoseInputForStep(step, 1));
       const input = studentPoseInputForStep(step, 1);
-      const fist = bodyFrame(solver, solver.worldPosition(`${cap(input.techniqueSide)}Hand`));
-
-      // Reported bug: the punch pointed sideways/backwards. It must finish out
-      // in front of the body, inside the shoulder line, at torso height.
-      expect(fist.forward).toBeGreaterThan(0.25);
-      expect(Math.abs(fist.lateral)).toBeLessThan(0.28);
-      expect(fist.height).toBeGreaterThan(1.0);
-      expect(fist.height).toBeLessThan(1.45);
+      const handWorld = solver.worldPosition(`${cap(input.techniqueSide)}Hand`);
+      if (step.stanceType === 'horse') {
+        // Horseback Riding Stance Side Punch drives straight along the travel/attack line (+Z).
+        const hips = solver.worldPosition('Hips');
+        expect(handWorld.z - hips.z).toBeGreaterThan(0.35);
+        expect(Math.abs(handWorld.x - hips.x)).toBeLessThan(0.28);
+        expect(handWorld.y).toBeGreaterThan(1.0);
+        expect(handWorld.y).toBeLessThan(1.45);
+      } else {
+        const fist = bodyFrame(solver, handWorld);
+        // Reported bug: the punch pointed sideways/backwards. It must finish out
+        // in front of the body, inside the shoulder line, at torso height.
+        expect(fist.forward).toBeGreaterThan(0.25);
+        expect(Math.abs(fist.lateral)).toBeLessThan(0.28);
+        expect(fist.height).toBeGreaterThan(1.0);
+        expect(fist.height).toBeLessThan(1.45);
+      }
     }
   });
 
@@ -206,13 +215,21 @@ describe('curriculum: every step poses the real rig without breaking it', () => 
       kicho2.filter((s) => s.actionType === 'block' && s.targetArea === 'low').map((s) => s.stepNumber)
     ).toEqual([1, 3, 5, 9, 11, 13, 17, 19]);
 
-    // Kicho Sam Bu: Jumbi + 20 steps introducing Back Stances + Middle Blocks on turns & center line.
+    // Kicho Sam Bu: Jumbi + 20 steps with Back Stances on turns, Horseback Riding
+    // Stances with Middle Side Punches on the center line (6–8, 14–16), and Forward
+    // Stances on side-bar punches & center low blocks.
     const kicho3 = FORMS_CATALOG.find((f) => f.id === 'kicho-3')!.steps;
     expect(kicho3).toHaveLength(21);
     expect(kicho3.filter((s) => s.kiahp).map((s) => s.stepNumber)).toEqual([8, 16]);
     expect(
       kicho3.filter((s) => s.stanceType === 'back').map((s) => s.stepNumber)
-    ).toEqual([1, 3, 6, 7, 8, 9, 11, 14, 15, 16, 17, 19]);
+    ).toEqual([1, 3, 9, 11, 17, 19]);
+    expect(
+      kicho3.filter((s) => s.stanceType === 'horse').map((s) => s.stepNumber)
+    ).toEqual([6, 7, 8, 14, 15, 16]);
+    expect(
+      kicho3.filter((s) => s.stanceType === 'horse' && s.actionType === 'punch').map((s) => s.stepNumber)
+    ).toEqual([6, 7, 8, 14, 15, 16]);
     expect(
       kicho3.filter((s) => s.stanceType === 'front').map((s) => s.stepNumber)
     ).toEqual([2, 4, 5, 10, 12, 13, 18, 20]);
@@ -265,6 +282,6 @@ describe('curriculum: poses survive the root group transform the app applies', (
 describe('curriculum: stance mapping', () => {
   it('maps every stance kind the data uses to something holdable', () => {
     const kinds = new Set(allSteps.map((step) => stanceKindForStep(step)));
-    expect([...kinds].every((k) => ['walking', 'front', 'back', 'parallel'].includes(k))).toBe(true);
+    expect([...kinds].every((k) => ['walking', 'front', 'back', 'horse', 'parallel'].includes(k))).toBe(true);
   });
 });

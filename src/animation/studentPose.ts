@@ -21,7 +21,7 @@ import { bodyVolume, bodyPenetration, projectOutOfBody, type Capsule } from './b
  */
 
 export type TechniqueSide = 'left' | 'right';
-export type StanceKind = 'walking' | 'front' | 'back' | 'parallel';
+export type StanceKind = 'walking' | 'front' | 'back' | 'horse' | 'parallel';
 export type BlockHeight = 'low' | 'middle' | 'high';
 
 export interface StudentPoseInput {
@@ -185,9 +185,10 @@ function plantedKneePole(
   horiz.normalize();
 
   // Guarantee the pole always lies in the body's forward hemisphere so even a
-  // sharply turned-out rear foot never inverts the knee backward.
+  // sharply turned-out rear foot (up to ~82° in Back Stance) bends cleanly over
+  // its own toe line without ever inverting backward.
   const bodyFwd = new THREE.Vector3(worldForward.x, 0, worldForward.z).normalize();
-  if (horiz.dot(bodyFwd) < 0.25) {
+  if (horiz.dot(bodyFwd) < 0.08) {
     horiz.lerp(bodyFwd, 0.75).normalize();
   }
 
@@ -253,17 +254,32 @@ const STANCES: Record<StanceKind, StanceGeometry> = {
     torsoYawDeg: 0,
   },
   back: {
-    // Dwi-kubi (뒷굽이 서기): 70% weight over the deeply bent rear leg tucked under
-    // the pelvis, 30% on the extended lead leg, narrow L-shaped alignment with
-    // lead toes straight forward (0°) and rear foot turned out (~70°).
-    leadZ: 0.4,
-    rearZ: -0.2,
-    leadX: 0.04,
-    rearX: 0.08,
+    // Dwi-kubi (뒷굽이 서기): 70% weight over the deeply bent rear leg with
+    // hip, knee, and 80° turned-out toes stacked vertically, front foot aligned
+    // heel-to-heel with the back heel (L-stance), hips and shoulders aligned
+    // facing ~65° sideways along the front leg while head looks forward.
+    leadZ: 0.47,
+    rearZ: -0.11,
+    leadX: -0.06,
+    rearX: 0.07,
     pelvisDrop: 0.16,
     leadToeOutDeg: 0,
-    rearToeOutDeg: 70,
-    torsoYawDeg: -16,
+    rearToeOutDeg: 80,
+    torsoYawDeg: -65,
+  },
+  horse: {
+    // Kima-jase / Juchum Seogi (기마자세 / 주춤서기): wide 50/50 horseback
+    // riding straddle along the line of travel, feet parallel pointing 90°
+    // sideways, hips & chest square sideways, knees deeply bent (~106°) over
+    // the toes, head turned 90° to look straight down the attack line.
+    leadZ: 0.36,
+    rearZ: -0.36,
+    leadX: 0,
+    rearX: 0,
+    pelvisDrop: 0.2,
+    leadToeOutDeg: -90,
+    rearToeOutDeg: 90,
+    torsoYawDeg: -90,
   },
 };
 
@@ -369,9 +385,15 @@ const slerpDir = (a: Vec3, b: Vec3, t: number, preferredMid?: Vec3): Vec3 => {
  * keeps the fist in front of the body the whole way, which is the path the
  * technique actually travels.
  */
-const sweepArm = (a: ArmTarget, b: ArmTarget, t: number, side: TechniqueSide): ArmTarget => {
+const sweepArm = (
+  a: ArmTarget,
+  b: ArmTarget,
+  t: number,
+  side: TechniqueSide,
+  bowAmp = 0.16
+): ArmTarget => {
   const ct = clamp01(t);
-  const bow = 0.16 * Math.sin(Math.PI * ct);
+  const bow = bowAmp * Math.sin(Math.PI * ct);
   const straight = lerpArm(a, b, ct, side);
   if (straight.blend) {
     return {
@@ -385,10 +407,16 @@ const sweepArm = (a: ArmTarget, b: ArmTarget, t: number, side: TechniqueSide): A
   };
 };
 
-const lerpArm = (a: ArmTarget, b: ArmTarget, t: number, side: TechniqueSide): ArmTarget => {
+const lerpArm = (
+  a: ArmTarget,
+  b: ArmTarget,
+  t: number,
+  side: TechniqueSide,
+  rollMid?: Vec3
+): ArmTarget => {
   const ct = clamp01(t);
   const needsDeferredBlend = Boolean(a.reach || b.reach || a.blend || b.blend);
-  const lateralMid: Vec3 = [sideSign(side), 0, 0];
+  const lateralMid: Vec3 = rollMid ?? [sideSign(side), 0, 0];
   return {
     wrist: lerp3(a.wrist, b.wrist, ct),
     pole: slerpDir(a.pole, b.pole, ct),
@@ -408,8 +436,25 @@ const lerpArm = (a: ArmTarget, b: ArmTarget, t: number, side: TechniqueSide): Ar
  * `ribGuard` at the exact same rib-cage height (0.19 m below the shoulder)
  * without drifting into the torso during -31° punch hip rotation.
  */
-function hipChamber(side: TechniqueSide, pelvisDrop = 0.05): ArmTarget {
+function hipChamber(side: TechniqueSide, pelvisDrop = 0.05, torsoYawDeg = 0): ArmTarget {
   const s = sideSign(side);
+  if (torsoYawDeg !== 0) {
+    // Side-facing Back Stance reaction arm: identical shoulder-relative rib-cage
+    // chamber to front middle punch / ribGuard, rotated into the side-facing
+    // torso plane so the elbow pulls tightly back behind the ribs (no straight arm or flare).
+    const yawRad = THREE.MathUtils.degToRad(torsoYawDeg);
+    const delta = new THREE.Vector3(0.03 * s, -0.19, 0.055).applyAxisAngle(UP, yawRad);
+    const length = delta.length();
+    const dir = delta.clone().normalize();
+    const baseWrist = new THREE.Vector3(0.255 * s, 1.157 - pelvisDrop, -0.02).applyAxisAngle(UP, yawRad);
+    const basePole = new THREE.Vector3(0.25 * s, -0.3, -0.92).applyAxisAngle(UP, yawRad);
+    return {
+      wrist: [baseWrist.x, baseWrist.y, baseWrist.z],
+      reach: { direction: [dir.x, dir.y, dir.z], length },
+      pole: [basePole.x, basePole.y, basePole.z],
+      rollUp: [0, -1, 0], // palm up, back of hand facing downward
+    };
+  }
   return {
     wrist: [0.255 * s, 1.157 - pelvisDrop, -0.02],
     pole: [0.6 * s, -0.25, -0.76],
@@ -418,8 +463,25 @@ function hipChamber(side: TechniqueSide, pelvisDrop = 0.05): ArmTarget {
 }
 
 /** Fist drawn forward past the hip, used as the pull-in point for a strike. */
-function pullIn(side: TechniqueSide): ArmTarget {
+function pullIn(side: TechniqueSide, pelvisDrop = 0.05, torsoYawDeg = 0): ArmTarget {
   const s = sideSign(side);
+  if (torsoYawDeg !== 0) {
+    // Side-facing stance (e.g. Horseback Riding Stance): hold the reaction fist
+    // out in front of the sideways-facing chest on its own side so pulling back
+    // to the ribs stays clear of the trunk.
+    const yawRad = THREE.MathUtils.degToRad(torsoYawDeg);
+    const delta = new THREE.Vector3(0.04 * s, -0.14, 0.24).applyAxisAngle(UP, yawRad);
+    const length = delta.length();
+    const dir = delta.clone().normalize();
+    const baseWrist = new THREE.Vector3(0.24 * s, 1.2 - pelvisDrop, 0.2).applyAxisAngle(UP, yawRad);
+    const basePole = new THREE.Vector3(0.45 * s, -0.45, -0.35).applyAxisAngle(UP, yawRad);
+    return {
+      wrist: [baseWrist.x, baseWrist.y, baseWrist.z],
+      reach: { direction: [dir.x, dir.y, dir.z], length },
+      pole: [basePole.x, basePole.y, basePole.z],
+      rollUp: [0, 1, 0],
+    };
+  }
   return {
     wrist: [0.16 * s, 1.08, 0.18],
     pole: [0.6 * s, -0.5, -0.1],
@@ -433,8 +495,23 @@ function pullIn(side: TechniqueSide): ArmTarget {
  * shoulder so the torso's rotation carries the punch and full extension is
  * guaranteed across both walking and deep forward stances.
  */
-function punchFinish(side: TechniqueSide, height: BlockHeight = 'middle'): ArmTarget {
+function punchFinish(
+  side: TechniqueSide,
+  height: BlockHeight = 'middle',
+  stanceKind: StanceKind = 'walking'
+): ArmTarget {
   const s = sideSign(side);
+  if (stanceKind === 'horse') {
+    // Yeop-jireugi (몸통 옆지르기): straight middle-section side punch out
+    // over the lead shoulder along the travel/gaze line (+Z), palm down.
+    const direction = new THREE.Vector3(-0.05 * s, -0.1, 0.99).normalize();
+    return {
+      wrist: [-0.02 * s, 1.1, 0.66],
+      pole: [-0.15 * s, -0.85, -0.5],
+      rollUp: [0, 1, 0], // palm down, horizontal knuckles
+      reach: { direction: [direction.x, direction.y, direction.z], length: 0.432 },
+    };
+  }
   if (height === 'high') {
     const direction = new THREE.Vector3(-0.22 * s, 0.36, 0.91).normalize();
     return {
@@ -479,7 +556,7 @@ function lowBlockFinish(side: TechniqueSide): ArmTarget {
   const direction = new THREE.Vector3(-0.12 * s, -0.82, 0.56).normalize();
   return {
     wrist: [0.178 * s, 0.94, 0.166],
-    reach: { direction: [direction.x, direction.y, direction.z], length: 0.43 },
+    reach: { direction: [direction.x, direction.y, direction.z], length: 0.435 },
     pole: [0.35 * s, -0.75, -0.55],
     rollUp: [0, 1, 0], // outer forearm / knuckles angled downward-forward
   };
@@ -542,8 +619,12 @@ function highBlockChamber(side: TechniqueSide, pelvisDrop = 0.05): ArmTarget {
   const s = sideSign(side);
   const dropOffset = pelvisDrop - 0.05;
   return {
-    wrist: [0.16 * s, 1.15 - dropOffset, 0.24],
-    pole: [0.6 * s, -0.65, -0.45],
+    // Chambered at solar-plexus / lower-chest height in front of the torso with
+    // full trunk-capsule clearance along the entry chord from hipChamber/ribGuard
+    // so the arm rises smoothly upward into the forehead block without dipping
+    // downward like a low block, flickering against the ribs, or punching forward.
+    wrist: [0.16 * s, 1.24 - dropOffset, 0.22],
+    pole: [0.75 * s, -0.65, -0.15],
     rollUp: [0, -1, 0],
   };
 }
@@ -552,23 +633,25 @@ function highBlockFinish(side: TechniqueSide, pelvisDrop = 0.05): ArmTarget {
   const s = sideSign(side);
   const dropOffset = pelvisDrop - 0.05;
   return {
-    wrist: [0.08 * s, 1.56 - dropOffset, 0.18],
-    pole: [0.75 * s, 0.15, 0.65],
+    // Raised above the forehead/hairline with elbow lifted out to the side so
+    // the forearm clears both eyes cleanly and the fist finishes past center.
+    wrist: [0.06 * s, 1.58 - dropOffset, 0.15],
+    pole: [0.9 * s, 0.45, 0.1],
     rollUp: [0, 1, 0],
   };
 }
 
-/** Momtong an-makgi (몸통안막기): forearm sweeps in across the chest. */
+/** Momtong an-makgi / bakkat-makgi: forearm sweeps across chest or inside-to-outside in Back Stance. */
 function innerBlockChamber(side: TechniqueSide, pelvisDrop = 0.05): ArmTarget {
   const s = sideSign(side);
   const dropOffset = pelvisDrop - 0.05;
   if (pelvisDrop > 0.06) {
-    // Back stance half-facing turns the lead shoulder forward; chamber outside
-    // the shoulder so the forearm sweeps cleanly across the chest without clipping.
+    // Back stance inside-to-outside block: chamber low & inside in front of the
+    // torso so the forearm sweeps cleanly outward & upward along the front line.
     return {
-      wrist: [0.43 * s, 1.31 - dropOffset, 0.02],
-      pole: [0.75 * s, -0.25, -0.3],
-      rollUp: [0.25 * s, 0.45, 0.85],
+      wrist: [-0.02 * s, 1.16 - dropOffset, 0.27],
+      pole: [0.5 * s, -0.75, 0.4],
+      rollUp: [0.2 * s, -0.8, 0.55],
     };
   }
   return {
@@ -581,6 +664,16 @@ function innerBlockChamber(side: TechniqueSide, pelvisDrop = 0.05): ArmTarget {
 function innerBlockFinish(side: TechniqueSide, pelvisDrop = 0.05): ArmTarget {
   const s = sideSign(side);
   const dropOffset = pelvisDrop - 0.05;
+  if (pelvisDrop > 0.06) {
+    // Back stance side-facing block: lowered elbow forward in front of the lead
+    // shoulder (~85° bend) with vertical forearm so knuckles face straight out
+    // (+Z), sit parallel to the floor (~1° tilt), and align right at nose level.
+    return {
+      wrist: [0.18 * s, 1.37 - dropOffset, 0.42],
+      pole: [0.08 * s, -0.92, 0.38],
+      rollUp: [0, 0, 1],
+    };
+  }
   return {
     // Fist finishes near the centre line at shoulder height, a fist's width clear of the chest.
     wrist: [0.02 * s, 1.26 - dropOffset, 0.27],
@@ -718,9 +811,9 @@ function stanceFor(input: StudentPoseInput): StanceGeometry {
  */
 function torsoYawFor(input: StudentPoseInput, p: number, s: number): number {
   const stance = stanceFor(input);
-  // Forward stance keeps the shoulders squarely parallel with each other
-  // (neither shoulder pushed ahead of the other, across both blocks and punches).
-  if (input.stanceKind === 'front') return stance.torsoYawDeg * s;
+  // Forward and Horseback stances hold their authored torso orientation
+  // (square forward for Front Stance, 90° sideways for Horseback Stance).
+  if (input.stanceKind === 'front' || input.stanceKind === 'horse') return stance.torsoYawDeg * s;
   // Hip rotation *into* the punch: the punching shoulder travels forward, which
   // is also what carries the fist past the centre line (a positive world-Y yaw
   // drives the other shoulder forward, so the side sign is negated here).
@@ -783,10 +876,16 @@ export function applyStudentPose(solver: PoseSolver, input: StudentPoseInput): v
     : finish.torsoYawDeg;
 
   solver.translate('Hips', new THREE.Vector3(0, -pelvisDrop, 0));
+  const hipShare = input.stanceKind === 'horse' ? 1.0 : input.stanceKind === 'back' ? 0.75 : 0.35;
   if (torsoYawDeg !== 0) {
-    solver.rotateAboutWorldAxis('Hips', UP, THREE.MathUtils.degToRad(torsoYawDeg * 0.35));
-    solver.rotateAboutWorldAxis('Spine1', UP, THREE.MathUtils.degToRad(torsoYawDeg * 0.65));
+    // In Horseback Riding Stance, hips and torso square 100% sideways; in Back
+    // Stance they align 75/25 sideways; walking/punching stances use 35/65.
+    solver.rotateAboutWorldAxis('Hips', UP, THREE.MathUtils.degToRad(torsoYawDeg * hipShare));
+    if (hipShare < 1) {
+      solver.rotateAboutWorldAxis('Spine1', UP, THREE.MathUtils.degToRad(torsoYawDeg * (1 - hipShare)));
+    }
   }
+  const PELVIS_FORWARD = FORWARD.clone().applyAxisAngle(UP, THREE.MathUtils.degToRad(torsoYawDeg * hipShare));
   if (isKick) {
     // Counterbalance: smoothly lean the torso back while the kicking leg is airborne,
     // returning upright as the foot lands so step boundaries stay seamless.
@@ -884,7 +983,7 @@ export function applyStudentPose(solver: PoseSolver, input: StudentPoseInput): v
       `${boneSide(footSide)}Foot`,
       ankle,
       planted
-        ? plantedKneePole(hip, ankle, toeDirWorld, FORWARD)
+        ? plantedKneePole(hip, ankle, toeDirWorld, PELVIS_FORWARD)
         : airbornePole(),
       { maxReachFactor: 0.995 }
     );
@@ -909,7 +1008,7 @@ export function applyStudentPose(solver: PoseSolver, input: StudentPoseInput): v
   }
 
   // ── 3. Arms ───────────────────────────────────────────────────────────────
-  applyArms(solver, input, p, toWorld, dirToWorld, bodyVolume(solver), u);
+  applyArms(solver, input, p, toWorld, dirToWorld, bodyVolume(solver), u, PELVIS_FORWARD);
 
   // ── 4. Gaze ───────────────────────────────────────────────────────────────
   // The head leads a turn: it carries the boundary's heading change on a fast
@@ -920,7 +1019,14 @@ export function applyStudentPose(solver: PoseSolver, input: StudentPoseInput): v
     if (Math.abs(lead) > 0.01) solver.rotateAboutWorldAxis('Neck', UP, THREE.MathUtils.degToRad(lead));
   }
   if (torsoYawDeg !== 0) {
-    solver.rotateAboutWorldAxis('Neck', UP, THREE.MathUtils.degToRad(-torsoYawDeg * 0.5));
+    if (input.stanceKind === 'back' || input.stanceKind === 'horse') {
+      // Body faces sideways while the head counter-rotates 100% to look straight
+      // forward in the direction of travel/attack.
+      solver.rotateAboutWorldAxis('Neck', UP, THREE.MathUtils.degToRad(-torsoYawDeg * 0.55));
+      solver.rotateAboutWorldAxis('Head', UP, THREE.MathUtils.degToRad(-torsoYawDeg * 0.45));
+    } else {
+      solver.rotateAboutWorldAxis('Neck', UP, THREE.MathUtils.degToRad(-torsoYawDeg * 0.5));
+    }
   }
 }
 
@@ -937,7 +1043,12 @@ export function armTargetsAt(input: StudentPoseInput, progress: number): ArmTarg
   const p = clamp01(progress);
   const side = input.techniqueSide;
   const offSide = otherSide(side);
-  const pelvisDrop = finishStanceState(input, p).pelvisDrop;
+  const finishState = finishStanceState(input, p);
+  const pelvisDrop = finishState.pelvisDrop;
+  // Rotate hipChamber/pullIn into the torso plane for side-facing stances (Back & Horseback);
+  // walking/front punches keep hipChamber in the square body frame.
+  const sideTorsoYawDeg =
+    input.stanceKind === 'back' || input.stanceKind === 'horse' ? finishState.torsoYawDeg : 0;
   const pack = (technique: ArmTarget, off: ArmTarget): ArmTargets => ({
     technique,
     off,
@@ -947,23 +1058,49 @@ export function armTargetsAt(input: StudentPoseInput, progress: number): ArmTarg
 
   if (input.actionType === 'punch') {
     const mix = powerCurve(p, 0.55);
+    const reactRollMid: Vec3 | undefined =
+      sideTorsoYawDeg !== 0
+        ? (() => {
+            const v = new THREE.Vector3(sideSign(offSide), 0, 0).applyAxisAngle(
+              UP,
+              THREE.MathUtils.degToRad(sideTorsoYawDeg)
+            );
+            return [v.x, v.y, v.z] as Vec3;
+          })()
+        : undefined;
     return pack(
-      lerpArm(hipChamber(side, pelvisDrop), punchFinish(side, input.blockHeight ?? 'middle'), mix, side),
+      lerpArm(
+        hipChamber(side, pelvisDrop, sideTorsoYawDeg),
+        punchFinish(side, input.blockHeight ?? 'middle', input.stanceKind),
+        mix,
+        side
+      ),
       // The reaction fist pulls back to the rib cage as the punch lands.
-      lerpArm(pullIn(offSide), hipChamber(offSide, pelvisDrop), powerCurve(p, 0.35, 0.15), offSide)
+      lerpArm(
+        pullIn(offSide, pelvisDrop, sideTorsoYawDeg),
+        hipChamber(offSide, pelvisDrop, sideTorsoYawDeg),
+        powerCurve(p, 0.35, 0.15),
+        offSide,
+        reactRollMid
+      )
     );
   }
 
   if (input.actionType === 'block') {
-    const { chamber, finish } = blockTargets(input.blockHeight ?? 'low', side, pelvisDrop);
+    const height = input.blockHeight ?? 'low';
+    const { chamber, finish } = blockTargets(height, side, pelvisDrop);
     const mix = powerCurve(p, 0.5, 0.3);
+    // Low & walking-stance inner blocks need a +0.16 m forward bow to clear the
+    // chest; high block and side-facing Back Stance block chamber already in front
+    // of the torso and sweep cleanly with a small bow.
+    const bowAmp = height === 'high' ? 0.02 : height === 'middle' && input.stanceKind === 'back' ? 0.05 : 0.16;
     return pack(
-      sweepArm(chamber, finish, mix, side),
+      sweepArm(chamber, finish, mix, side, bowAmp),
       // A low block's other hand travels too — in front of the hips, then onto
       // the ribs. The other blocks hold a rib-height chamber matching pelvisDrop.
-      (input.blockHeight ?? 'low') === 'low'
+      height === 'low'
         ? lerpArm(crossHip(offSide), ribGuard(offSide), mix, offSide)
-        : hipChamber(offSide, pelvisDrop)
+        : hipChamber(offSide, pelvisDrop, sideTorsoYawDeg)
     );
   }
 
@@ -990,7 +1127,8 @@ function applyArms(
   toWorld: (point: Vec3 | THREE.Vector3) => THREE.Vector3,
   dirToWorld: (direction: Vec3 | THREE.Vector3) => THREE.Vector3,
   volume: Capsule[],
-  u: number
+  u: number,
+  pelvisForward: THREE.Vector3
 ): void {
   /**
    * Solve one arm, with the body treated as solid.
@@ -1023,7 +1161,31 @@ function applyArms(
     const fullArmReach = Math.min(solver.length(upper, lower) + solver.length(lower, hand), ARM_LENGTH_M) * 0.99;
 
     // Resolve *both* ends directly in world space (no double-transform).
-    let wrist = wristFor(armSide, from).lerp(wristFor(armSide, to), blend);
+    const wFrom = wristFor(armSide, from);
+    const wTo = wristFor(armSide, to);
+    let wrist = wFrom.clone().lerp(wTo, blend);
+    const spineCenter = solver.worldPosition('Spine1', new THREE.Vector3());
+    const armOut = shoulder.clone().sub(spineCenter);
+    armOut.y = 0;
+    if (armOut.lengthSq() > 1e-6) armOut.normalize();
+
+    if (blend > 0 && blend < 1 && from !== to && armOut.lengthSq() > 1e-6) {
+      // If the straight entry chord between front-of-body and rear-rib targets
+      // cuts through the trunk capsule (e.g. Jumbi/Low Block -> side-facing Back
+      // Stance chamber), bow smoothly outward around this arm's own side of the
+      // rib cage so projectOutOfBody never snaps across the capsule axis.
+      const mid = wFrom.clone().lerp(wTo, 0.5);
+      // Sample with an extra 0.03 m buffer beyond projectOutOfBody's 0.065 m
+      // margin and scale proportionally (zero step discontinuity at chordPen=0).
+      const chordPen = Math.max(
+        bodyPenetration(mid, volume, 0.095),
+        bodyPenetration(wFrom.clone().lerp(wTo, 0.35), volume, 0.095),
+        bodyPenetration(wFrom.clone().lerp(wTo, 0.65), volume, 0.095)
+      );
+      if (chordPen > 0) {
+        wrist.addScaledVector(armOut, chordPen * 1.5 * Math.sin(Math.PI * blend));
+      }
+    }
     const targetPole = slerpDir(from.pole, to.pole, blend);
 
     // Hold the wrist clear of the body by wrist+fist clearance margin (0.065 m) so
@@ -1031,7 +1193,10 @@ function applyArms(
     const projected = projectOutOfBody(wrist, volume, 0.065);
     if (projected.distanceToSquared(wrist) > 1e-10) {
       const delta = projected.clone().sub(shoulder);
-      wrist = shoulder.clone().addScaledVector(delta.normalize(), Math.min(fullArmReach, delta.length()));
+      const dist = delta.length();
+      if (dist > 1e-8) {
+        wrist = shoulder.clone().addScaledVector(delta.divideScalar(dist), Math.min(fullArmReach, dist));
+      }
     }
 
     const solveWith = (poleDir: THREE.Vector3) => {
@@ -1040,6 +1205,28 @@ function applyArms(
     };
 
     let pole = dirToWorld(targetPole);
+    if (blend > 0 && blend < 1 && from !== to && armOut.lengthSq() > 1e-6) {
+      // When the torso pivots ~180° (e.g. Right Horseback -> Left Horseback),
+      // the authored start/end elbow poles are nearly antipodal so a plain slerp
+      // cuts straight down through the shoulder->wrist axis (IK singularity).
+      // Smoothly guide opposed poles around the live outward-and-back elbow arc.
+      const pFromW = dirToWorld(from.pole);
+      const pToW = dirToWorld(to.pole);
+      const poleDot = pFromW.dot(pToW);
+      if (poleDot < -0.3) {
+        const w = smoothstep(clamp01((-poleDot - 0.3) / 0.5));
+        const liveMid = armOut
+          .clone()
+          .multiplyScalar(0.75)
+          .addScaledVector(pelvisForward, -0.75)
+          .addScaledVector(UP, -0.25)
+          .normalize();
+        const a = slerpVec(pFromW, liveMid, blend);
+        const b = slerpVec(liveMid, pToW, blend);
+        const guided = slerpVec(a, b, blend);
+        pole = slerpVec(pole, guided, w);
+      }
+    }
     const elbow = solveWith(pole);
     const penetration = bodyPenetration(elbow, volume, 0.045);
     if (penetration > 0) {
@@ -1093,7 +1280,10 @@ function applyArms(
         roll = a.clone().applyAxisAngle(axis, angle * blend);
       }
     }
-    solver.alignRoll(lower, roll);
+    // Cap elbow-joint axial twist at ~90° (π/2) and distribute any remaining
+    // pronation/supination onto the wrist so the elbow sleeve never collapses
+    // into a 180° linear-blend-skinning pinch.
+    solver.alignRoll(lower, roll, Math.PI * 0.5);
   };
 
   const current = armTargetsAt(input, p);
