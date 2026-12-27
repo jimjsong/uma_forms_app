@@ -247,6 +247,22 @@ describe('step-boundary transitions', () => {
         ],
       },
       {
+        formId: 'kicho-2',
+        pairs: [
+          { from: 2, to: 3, pivotBone: 'LeftFoot' },
+          { from: 10, to: 11, pivotBone: 'LeftFoot' },
+          { from: 18, to: 19, pivotBone: 'LeftFoot' },
+        ],
+      },
+      {
+        formId: 'kicho-3',
+        pairs: [
+          { from: 2, to: 3, pivotBone: 'LeftFoot' },
+          { from: 10, to: 11, pivotBone: 'LeftFoot' },
+          { from: 18, to: 19, pivotBone: 'LeftFoot' },
+        ],
+      },
+      {
         formId: 'taegeuk-1',
         pairs: [
           { from: 2, to: 3, pivotBone: 'LeftFoot' },
@@ -279,117 +295,121 @@ describe('step-boundary transitions', () => {
     }
   });
 
-  it('pivots on the front right foot while orbiting the back left foot 270° counter-clockwise on Kicho Il Bu steps 8->9 and 16->17', () => {
-    const steps = FORMS_CATALOG.find((f) => f.id === 'kicho-1')!.steps;
-    for (const [from, to] of [
-      [8, 9],
-      [16, 17],
-    ] as const) {
-      const prevStep = steps[from];
-      const curStep = steps[to];
-      expect(curStep.turnDeltaDeg).toBe(270);
+  it('pivots on the front right foot while orbiting the back left foot 270° counter-clockwise on Kicho Il Bu, Ee Bu & Sam Bu steps 8->9 and 16->17', () => {
+    for (const formId of ['kicho-1', 'kicho-2', 'kicho-3'] as const) {
+      const steps = FORMS_CATALOG.find((f) => f.id === formId)!.steps;
+      for (const [from, to] of [
+        [8, 9],
+        [16, 17],
+      ] as const) {
+        const prevStep = steps[from];
+        const curStep = steps[to];
+        expect(curStep.turnDeltaDeg).toBe(270);
 
-      const prevPos = new THREE.Vector3(prevStep.floorPosition[0] * 0.75, 0, prevStep.floorPosition[1] * 0.75);
-      const targetPos = new THREE.Vector3(curStep.floorPosition[0] * 0.75, 0, curStep.floorPosition[1] * 0.75);
-      const prevRotY = THREE.MathUtils.degToRad(prevStep.bodyRotationY);
-      const turnDeltaRad = THREE.MathUtils.degToRad(curStep.turnDeltaDeg!);
+        const prevPos = new THREE.Vector3(prevStep.floorPosition[0] * 0.75, 0, prevStep.floorPosition[1] * 0.75);
+        const targetPos = new THREE.Vector3(curStep.floorPosition[0] * 0.75, 0, curStep.floorPosition[1] * 0.75);
+        const prevRotY = THREE.MathUtils.degToRad(prevStep.bodyRotationY);
+        const turnDeltaRad = THREE.MathUtils.degToRad(curStep.turnDeltaDeg!);
 
-      rig.root.position.copy(prevPos);
-      rig.root.rotation.y = prevRotY;
+        rig.root.position.copy(prevPos);
+        rig.root.rotation.y = prevRotY;
+        rig.root.updateMatrixWorld(true);
+        const prevInput = studentPoseInputForStep(prevStep, 1);
+        applyStudentPose(solver, prevInput);
+
+        const pivotStart = solver.worldPosition('RightFoot', new THREE.Vector3());
+        const leftStart = solver.worldPosition('LeftFoot', new THREE.Vector3());
+        const prevFinish = finishStanceState(prevInput, 1);
+        const targetRoot = new THREE.Matrix4()
+          .makeRotationY(THREE.MathUtils.degToRad(curStep.bodyRotationY))
+          .setPosition(targetPos);
+
+        const entry = {
+          prevAnkleWorld: { left: leftStart.clone(), right: pivotStart.clone() },
+          prevPelvisDrop: prevFinish.pelvisDrop,
+          prevTorsoYawDeg: prevFinish.torsoYawDeg,
+          prevArms: armTargetsAt(prevInput, 1),
+          window: ENTRY_WINDOW,
+          footTravel: footTravelForStep(prevStep, curStep),
+          targetRoot,
+          turnDeltaRad,
+          orbitPivot: { pivotWorld: pivotStart.clone(), turnSign: 1 as const },
+        };
+
+        // Sweep through the entire 270° spin: front right foot stays anchored in place,
+        // sweeping left foot maintains clearance (> 0.6 m from pivot) and never crosses through it.
+        let maxPivotDrift = 0;
+        let minFootSeparation = Infinity;
+        for (let si = 0; si <= SAMPLES; si++) {
+          const p = (si / SAMPLES) * ENTRY_WINDOW;
+          const u = Math.min(1, p / ENTRY_WINDOW);
+          const su = u * u * (3 - 2 * u);
+          rig.root.position.copy(orbitXZ(prevPos, targetPos, pivotStart, 1, su));
+          rig.root.rotation.y = prevRotY + turnDeltaRad * su;
+          rig.root.updateMatrixWorld(true);
+
+          const stepInput = studentPoseInputForStep(curStep, p);
+          stepInput.entry = entry;
+          applyStudentPose(solver, stepInput);
+
+          const rFoot = solver.worldPosition('RightFoot', new THREE.Vector3());
+          const lFoot = solver.worldPosition('LeftFoot', new THREE.Vector3());
+          maxPivotDrift = Math.max(maxPivotDrift, Math.hypot(rFoot.x - pivotStart.x, rFoot.z - pivotStart.z));
+          minFootSeparation = Math.min(minFootSeparation, Math.hypot(lFoot.x - rFoot.x, lFoot.z - rFoot.z));
+        }
+
+        expect(maxPivotDrift, `${formId} step ${from}->${to} front pivot drift`).toBeLessThan(0.02);
+        expect(minFootSeparation, `${formId} step ${from}->${to} sweeping back foot clearance`).toBeGreaterThan(0.6);
+      }
+    }
+  });
+
+  it('transitions seamlessly from the final step of Kicho Il Bu, Ee Bu & Sam Bu back to Jumbi (Baro)', () => {
+    for (const formId of ['kicho-1', 'kicho-2', 'kicho-3'] as const) {
+      const steps = FORMS_CATALOG.find((f) => f.id === formId)!.steps;
+      const lastStep = steps[steps.length - 1];
+      const readyStep = steps[0];
+
+      rig.root.position.set(lastStep.floorPosition[0] * 0.75, 0, lastStep.floorPosition[1] * 0.75);
+      rig.root.rotation.y = THREE.MathUtils.degToRad(lastStep.bodyRotationY);
       rig.root.updateMatrixWorld(true);
-      const prevInput = studentPoseInputForStep(prevStep, 1);
+      const prevInput = studentPoseInputForStep(lastStep, 1);
       applyStudentPose(solver, prevInput);
 
-      const pivotStart = solver.worldPosition('RightFoot', new THREE.Vector3());
-      const leftStart = solver.worldPosition('LeftFoot', new THREE.Vector3());
+      const prevJoints: Record<string, THREE.Vector3> = {};
+      for (const j of joints) prevJoints[j] = solver.worldPosition(j, new THREE.Vector3());
+      const prevAnkleWorld = { left: prevJoints.LeftFoot.clone(), right: prevJoints.RightFoot.clone() };
       const prevFinish = finishStanceState(prevInput, 1);
       const targetRoot = new THREE.Matrix4()
-        .makeRotationY(THREE.MathUtils.degToRad(curStep.bodyRotationY))
-        .setPosition(targetPos);
+        .makeRotationY(THREE.MathUtils.degToRad(readyStep.bodyRotationY))
+        .setPosition(readyStep.floorPosition[0] * 0.75, 0, readyStep.floorPosition[1] * 0.75);
 
       const entry = {
-        prevAnkleWorld: { left: leftStart.clone(), right: pivotStart.clone() },
+        prevAnkleWorld,
         prevPelvisDrop: prevFinish.pelvisDrop,
         prevTorsoYawDeg: prevFinish.torsoYawDeg,
         prevArms: armTargetsAt(prevInput, 1),
         window: ENTRY_WINDOW,
-        footTravel: footTravelForStep(prevStep, curStep),
+        footTravel: footTravelForStep(lastStep, readyStep),
         targetRoot,
-        turnDeltaRad,
-        orbitPivot: { pivotWorld: pivotStart.clone(), turnSign: 1 as const },
       };
 
-      // Sweep through the entire 270° spin: front right foot stays anchored in place,
-      // sweeping left foot maintains clearance (> 0.6 m from pivot) and never crosses through it.
-      let maxPivotDrift = 0;
-      let minFootSeparation = Infinity;
-      for (let si = 0; si <= SAMPLES; si++) {
-        const p = (si / SAMPLES) * ENTRY_WINDOW;
-        const u = Math.min(1, p / ENTRY_WINDOW);
-        const su = u * u * (3 - 2 * u);
-        rig.root.position.copy(orbitXZ(prevPos, targetPos, pivotStart, 1, su));
-        rig.root.rotation.y = prevRotY + turnDeltaRad * su;
-        rig.root.updateMatrixWorld(true);
-
-        const stepInput = studentPoseInputForStep(curStep, p);
-        stepInput.entry = entry;
-        applyStudentPose(solver, stepInput);
-
-        const rFoot = solver.worldPosition('RightFoot', new THREE.Vector3());
-        const lFoot = solver.worldPosition('LeftFoot', new THREE.Vector3());
-        maxPivotDrift = Math.max(maxPivotDrift, Math.hypot(rFoot.x - pivotStart.x, rFoot.z - pivotStart.z));
-        minFootSeparation = Math.min(minFootSeparation, Math.hypot(lFoot.x - rFoot.x, lFoot.z - rFoot.z));
+      const startInput = studentPoseInputForStep(readyStep, 0);
+      startInput.entry = entry;
+      applyStudentPose(solver, startInput);
+      for (const j of joints) {
+        expect(solver.worldPosition(j, new THREE.Vector3()).distanceTo(prevJoints[j]), `${formId} Baro seam ${j}`).toBeLessThanOrEqual(0.02);
       }
 
-      expect(maxPivotDrift, `step ${from}->${to} front pivot drift`).toBeLessThan(0.02);
-      expect(minFootSeparation, `step ${from}->${to} sweeping back foot clearance`).toBeGreaterThan(0.6);
+      // Converges cleanly to Jumbi on the start mark at p=1.
+      rig.root.position.set(0, 0, 0);
+      rig.root.rotation.y = 0;
+      rig.root.updateMatrixWorld(true);
+      const endInput = studentPoseInputForStep(readyStep, 1);
+      endInput.entry = entry;
+      applyStudentPose(solver, endInput);
+      expect(Math.abs(solver.worldPosition('LeftFoot').z)).toBeLessThan(0.01);
+      expect(Math.abs(solver.worldPosition('RightFoot').z)).toBeLessThan(0.01);
     }
-  });
-
-  it('transitions seamlessly from the final step of Kicho Il Bu back to Jumbi (Baro)', () => {
-    const steps = FORMS_CATALOG.find((f) => f.id === 'kicho-1')!.steps;
-    const lastStep = steps[steps.length - 1];
-    const readyStep = steps[0];
-
-    rig.root.position.set(lastStep.floorPosition[0] * 0.75, 0, lastStep.floorPosition[1] * 0.75);
-    rig.root.rotation.y = THREE.MathUtils.degToRad(lastStep.bodyRotationY);
-    rig.root.updateMatrixWorld(true);
-    const prevInput = studentPoseInputForStep(lastStep, 1);
-    applyStudentPose(solver, prevInput);
-
-    const prevJoints: Record<string, THREE.Vector3> = {};
-    for (const j of joints) prevJoints[j] = solver.worldPosition(j, new THREE.Vector3());
-    const prevAnkleWorld = { left: prevJoints.LeftFoot.clone(), right: prevJoints.RightFoot.clone() };
-    const prevFinish = finishStanceState(prevInput, 1);
-    const targetRoot = new THREE.Matrix4()
-      .makeRotationY(THREE.MathUtils.degToRad(readyStep.bodyRotationY))
-      .setPosition(readyStep.floorPosition[0] * 0.75, 0, readyStep.floorPosition[1] * 0.75);
-
-    const entry = {
-      prevAnkleWorld,
-      prevPelvisDrop: prevFinish.pelvisDrop,
-      prevTorsoYawDeg: prevFinish.torsoYawDeg,
-      prevArms: armTargetsAt(prevInput, 1),
-      window: ENTRY_WINDOW,
-      footTravel: footTravelForStep(lastStep, readyStep),
-      targetRoot,
-    };
-
-    const startInput = studentPoseInputForStep(readyStep, 0);
-    startInput.entry = entry;
-    applyStudentPose(solver, startInput);
-    for (const j of joints) {
-      expect(solver.worldPosition(j, new THREE.Vector3()).distanceTo(prevJoints[j]), `Baro seam ${j}`).toBeLessThanOrEqual(0.02);
-    }
-
-    // Converges cleanly to Jumbi on the start mark at p=1.
-    rig.root.position.set(0, 0, 0);
-    rig.root.rotation.y = 0;
-    rig.root.updateMatrixWorld(true);
-    const endInput = studentPoseInputForStep(readyStep, 1);
-    endInput.entry = entry;
-    applyStudentPose(solver, endInput);
-    expect(Math.abs(solver.worldPosition('LeftFoot').z)).toBeLessThan(0.01);
-    expect(Math.abs(solver.worldPosition('RightFoot').z)).toBeLessThan(0.01);
   });
 });

@@ -188,6 +188,34 @@ describe('curriculum: every step poses the real rig without breaking it', () => 
     expect(lowInput.stanceLead).toBe('left');
     expect(lowInput.blockHeight).toBe('low');
     expect(lowInput.stanceKind).toBe('front');
+
+    // Kicho Ee Bu: Jumbi + 20 all-forward-stance movements with Center High Blocks
+    // (6–8, 14–16), Side-bar High Punches (2, 4, 10, 12, 18, 20), Low Block turns,
+    // and Kihap on steps 8 & 16.
+    const kicho2 = FORMS_CATALOG.find((f) => f.id === 'kicho-2')!.steps;
+    expect(kicho2).toHaveLength(21);
+    expect(kicho2.slice(1).every((s) => s.stanceType === 'front')).toBe(true);
+    expect(kicho2.filter((s) => s.kiahp).map((s) => s.stepNumber)).toEqual([8, 16]);
+    expect(
+      kicho2.filter((s) => s.actionType === 'block' && s.targetArea === 'high').map((s) => s.stepNumber)
+    ).toEqual([6, 7, 8, 14, 15, 16]);
+    expect(
+      kicho2.filter((s) => s.actionType === 'punch' && s.targetArea === 'high').map((s) => s.stepNumber)
+    ).toEqual([2, 4, 10, 12, 18, 20]);
+    expect(
+      kicho2.filter((s) => s.actionType === 'block' && s.targetArea === 'low').map((s) => s.stepNumber)
+    ).toEqual([1, 3, 5, 9, 11, 13, 17, 19]);
+
+    // Kicho Sam Bu: Jumbi + 20 steps introducing Back Stances + Middle Blocks on turns & center line.
+    const kicho3 = FORMS_CATALOG.find((f) => f.id === 'kicho-3')!.steps;
+    expect(kicho3).toHaveLength(21);
+    expect(kicho3.filter((s) => s.kiahp).map((s) => s.stepNumber)).toEqual([8, 16]);
+    expect(
+      kicho3.filter((s) => s.stanceType === 'back').map((s) => s.stepNumber)
+    ).toEqual([1, 3, 6, 7, 8, 9, 11, 14, 15, 16, 17, 19]);
+    expect(
+      kicho3.filter((s) => s.stanceType === 'front').map((s) => s.stepNumber)
+    ).toEqual([2, 4, 5, 10, 12, 13, 18, 20]);
   });
 });
 
@@ -237,6 +265,6 @@ describe('curriculum: poses survive the root group transform the app applies', (
 describe('curriculum: stance mapping', () => {
   it('maps every stance kind the data uses to something holdable', () => {
     const kinds = new Set(allSteps.map((step) => stanceKindForStep(step)));
-    expect([...kinds].every((k) => ['walking', 'front', 'parallel'].includes(k))).toBe(true);
+    expect([...kinds].every((k) => ['walking', 'front', 'back', 'parallel'].includes(k))).toBe(true);
   });
 });

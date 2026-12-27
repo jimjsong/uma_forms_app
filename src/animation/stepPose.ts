@@ -21,10 +21,12 @@ export function stanceKindForStep(step: PoomsaeStep): StanceKind {
   switch (step.stanceType) {
     case 'front':
       return 'front';
+    case 'back':
+      return 'back';
     case 'ready':
     case 'charyeot':
       return 'parallel';
-    // Back and tiger stances are not modelled yet; a walking stance is the
+    // Tiger stance is not modelled yet; a walking stance is the
     // closest thing the avatar can hold without the feet leaving the mat.
     default:
       return 'walking';

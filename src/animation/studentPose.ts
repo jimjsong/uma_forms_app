@@ -21,7 +21,7 @@ import { bodyVolume, bodyPenetration, projectOutOfBody, type Capsule } from './b
  */
 
 export type TechniqueSide = 'left' | 'right';
-export type StanceKind = 'walking' | 'front' | 'parallel';
+export type StanceKind = 'walking' | 'front' | 'back' | 'parallel';
 export type BlockHeight = 'low' | 'middle' | 'high';
 
 export interface StudentPoseInput {
@@ -252,6 +252,19 @@ const STANCES: Record<StanceKind, StanceGeometry> = {
     rearToeOutDeg: 0,
     torsoYawDeg: 0,
   },
+  back: {
+    // Dwi-kubi (뒷굽이 서기): 70% weight over the deeply bent rear leg tucked under
+    // the pelvis, 30% on the extended lead leg, narrow L-shaped alignment with
+    // lead toes straight forward (0°) and rear foot turned out (~70°).
+    leadZ: 0.4,
+    rearZ: -0.2,
+    leadX: 0.04,
+    rearX: 0.08,
+    pelvisDrop: 0.16,
+    leadToeOutDeg: 0,
+    rearToeOutDeg: 70,
+    torsoYawDeg: -16,
+  },
 };
 
 type Vec3 = [number, number, number];
@@ -415,12 +428,22 @@ function pullIn(side: TechniqueSide): ArmTarget {
 }
 
 /**
- * Momtong jireugi (몸통지르기): straight centre-line extension at solar-plexus
- * height. Aimed from the shoulder so the arm reaches full extension instead of
- * guessing an absolute point.
+ * Momtong / Eolgol jireugi (몸통/얼굴 지르기): straight centre-line extension
+ * at solar-plexus (middle) or philtrum/nose (high) height. Aimed from the live
+ * shoulder so the torso's rotation carries the punch and full extension is
+ * guaranteed across both walking and deep forward stances.
  */
-function punchFinish(side: TechniqueSide): ArmTarget {
+function punchFinish(side: TechniqueSide, height: BlockHeight = 'middle'): ArmTarget {
   const s = sideSign(side);
+  if (height === 'high') {
+    const direction = new THREE.Vector3(-0.22 * s, 0.36, 0.91).normalize();
+    return {
+      wrist: [0.1 * s, 1.44, 0.32],
+      pole: [0.55 * s, -0.8, -0.15],
+      rollUp: [0, 1, 0], // palm down
+      reach: { direction: [direction.x, direction.y, direction.z], length: 0.4356 },
+    };
+  }
   const direction = new THREE.Vector3(-0.2 * s, -0.1, 1).normalize();
   return {
     // Kept for reference/`armTargetsAt` consumers; resolved from the live
@@ -515,39 +538,52 @@ function readyArm(side: TechniqueSide): ArmTarget {
 }
 
 /** Eolgol makgi (얼굴막기): forearm rises diagonally in front of the forehead. */
-function highBlockChamber(side: TechniqueSide): ArmTarget {
+function highBlockChamber(side: TechniqueSide, pelvisDrop = 0.05): ArmTarget {
   const s = sideSign(side);
+  const dropOffset = pelvisDrop - 0.05;
   return {
-    wrist: [0.16 * s, 1.15, 0.24],
+    wrist: [0.16 * s, 1.15 - dropOffset, 0.24],
     pole: [0.6 * s, -0.65, -0.45],
     rollUp: [0, -1, 0],
   };
 }
 
-function highBlockFinish(side: TechniqueSide): ArmTarget {
+function highBlockFinish(side: TechniqueSide, pelvisDrop = 0.05): ArmTarget {
   const s = sideSign(side);
+  const dropOffset = pelvisDrop - 0.05;
   return {
-    wrist: [0.08 * s, 1.6, 0.21],
+    wrist: [0.08 * s, 1.56 - dropOffset, 0.18],
     pole: [0.75 * s, 0.15, 0.65],
     rollUp: [0, 1, 0],
   };
 }
 
 /** Momtong an-makgi (몸통안막기): forearm sweeps in across the chest. */
-function innerBlockChamber(side: TechniqueSide): ArmTarget {
+function innerBlockChamber(side: TechniqueSide, pelvisDrop = 0.05): ArmTarget {
   const s = sideSign(side);
+  const dropOffset = pelvisDrop - 0.05;
+  if (pelvisDrop > 0.06) {
+    // Back stance half-facing turns the lead shoulder forward; chamber outside
+    // the shoulder so the forearm sweeps cleanly across the chest without clipping.
+    return {
+      wrist: [0.43 * s, 1.31 - dropOffset, 0.02],
+      pole: [0.75 * s, -0.25, -0.3],
+      rollUp: [0.25 * s, 0.45, 0.85],
+    };
+  }
   return {
-    wrist: [0.37 * s, 1.33, -0.22],
+    wrist: [0.37 * s, 1.33 - dropOffset, -0.22],
     pole: [0.6 * s, 0.25, -0.45],
     rollUp: [0.25 * s, 0.45, 0.85],
   };
 }
 
-function innerBlockFinish(side: TechniqueSide): ArmTarget {
+function innerBlockFinish(side: TechniqueSide, pelvisDrop = 0.05): ArmTarget {
   const s = sideSign(side);
+  const dropOffset = pelvisDrop - 0.05;
   return {
     // Fist finishes near the centre line at shoulder height, a fist's width clear of the chest.
-    wrist: [0.02 * s, 1.26, 0.27],
+    wrist: [0.02 * s, 1.26 - dropOffset, 0.27],
     pole: [0.6 * s, -0.72, 0.25],
     rollUp: [0.2 * s, 0.35, 0.91],
   };
@@ -565,10 +601,21 @@ function guardArm(side: TechniqueSide): ArmTarget {
 
 export function blockTargets(
   height: BlockHeight,
-  side: TechniqueSide
+  side: TechniqueSide,
+  pelvisDrop = 0.05
 ): { chamber: ArmTarget; finish: ArmTarget } {
-  if (height === 'high') return { chamber: highBlockChamber(side), finish: highBlockFinish(side) };
-  if (height === 'middle') return { chamber: innerBlockChamber(side), finish: innerBlockFinish(side) };
+  if (height === 'high') {
+    return {
+      chamber: highBlockChamber(side, pelvisDrop),
+      finish: highBlockFinish(side, pelvisDrop),
+    };
+  }
+  if (height === 'middle') {
+    return {
+      chamber: innerBlockChamber(side, pelvisDrop),
+      finish: innerBlockFinish(side, pelvisDrop),
+    };
+  }
   return { chamber: lowBlockChamber(side), finish: lowBlockFinish(side) };
 }
 
@@ -901,14 +948,14 @@ export function armTargetsAt(input: StudentPoseInput, progress: number): ArmTarg
   if (input.actionType === 'punch') {
     const mix = powerCurve(p, 0.55);
     return pack(
-      lerpArm(hipChamber(side, pelvisDrop), punchFinish(side), mix, side),
+      lerpArm(hipChamber(side, pelvisDrop), punchFinish(side, input.blockHeight ?? 'middle'), mix, side),
       // The reaction fist pulls back to the rib cage as the punch lands.
       lerpArm(pullIn(offSide), hipChamber(offSide, pelvisDrop), powerCurve(p, 0.35, 0.15), offSide)
     );
   }
 
   if (input.actionType === 'block') {
-    const { chamber, finish } = blockTargets(input.blockHeight ?? 'low', side);
+    const { chamber, finish } = blockTargets(input.blockHeight ?? 'low', side, pelvisDrop);
     const mix = powerCurve(p, 0.5, 0.3);
     return pack(
       sweepArm(chamber, finish, mix, side),

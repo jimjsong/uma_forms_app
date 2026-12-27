@@ -596,6 +596,67 @@ describe('student poses: blocks finish where the textbook says', () => {
     expect(Math.abs(fist.lateral)).toBeLessThan(0.2);
   });
 
+  it('keeps the high block above the forehead with a natural bend in deep forward stance', () => {
+    const { solver } = setup();
+    for (const side of ['left', 'right'] as const) {
+      applyStudentPose(
+        solver,
+        pose({
+          actionType: 'block',
+          blockHeight: 'high',
+          stanceKind: 'front',
+          stanceLead: side,
+          techniqueSide: side,
+          progress: 1,
+        })
+      );
+      const bone = side === 'left' ? 'Left' : 'Right';
+      const fist = bodyFrame(solver, solver.worldPosition(`${bone}Hand`));
+      const head = bodyFrame(solver, solver.worldPosition('Head'));
+      const reach = solver.length(`${bone}Arm`, `${bone}Hand`);
+      const full = solver.length(`${bone}Arm`, `${bone}ForeArm`) + solver.length(`${bone}ForeArm`, `${bone}Hand`);
+      expect(fist.height).toBeGreaterThan(head.height + 0.04);
+      expect(Math.abs(fist.lateral)).toBeLessThan(0.2);
+      expect(reach).toBeLessThan(full * 0.96); // angled forearm guard, not locked straight up
+    }
+  });
+
+  it('drives high punches clearly higher than middle punches at face height on the centre line', () => {
+    const { solver: midSolver } = setup();
+    applyStudentPose(
+      midSolver,
+      pose({
+        actionType: 'punch',
+        blockHeight: 'middle',
+        stanceKind: 'front',
+        stanceLead: 'right',
+        techniqueSide: 'right',
+        progress: 1,
+      })
+    );
+    const midFist = bodyFrame(midSolver, midSolver.worldPosition('RightHand'));
+
+    const { solver: highSolver } = setup();
+    applyStudentPose(
+      highSolver,
+      pose({
+        actionType: 'punch',
+        blockHeight: 'high',
+        stanceKind: 'front',
+        stanceLead: 'right',
+        techniqueSide: 'right',
+        progress: 1,
+      })
+    );
+    const highFist = bodyFrame(highSolver, highSolver.worldPosition('RightHand'));
+    const head = bodyFrame(highSolver, highSolver.worldPosition('Head'));
+
+    expect(highFist.height).toBeGreaterThan(midFist.height + 0.14);
+    expect(Math.abs(highFist.height - head.height)).toBeLessThan(0.12);
+    expect(highFist.forward).toBeGreaterThan(0.28);
+    expect(Math.abs(highFist.lateral)).toBeLessThan(0.2);
+  });
+
   it('finishes the inner block across the centre line', () => {
     const { solver } = setup();
     applyStudentPose(
@@ -614,7 +675,7 @@ describe('student poses: blocks finish where the textbook says', () => {
 describe('student poses: bodily integrity across every configuration', () => {
   it('keeps every foot on or above the mat and every pose finite', () => {
     const { solver } = setup();
-    const stances: Array<'walking' | 'front' | 'parallel'> = ['walking', 'front', 'parallel'];
+    const stances: Array<'walking' | 'front' | 'back' | 'parallel'> = ['walking', 'front', 'back', 'parallel'];
     const actions: Array<'block' | 'punch' | 'kick'> = ['block', 'punch', 'kick'];
     const progress = [0, 0.15, 0.3, 0.5, 0.65, 0.8, 1];
 
@@ -655,5 +716,9 @@ describe('student poses: bodily integrity across every configuration', () => {
     expect(STANCE_GEOMETRY.walking.leadZ - STANCE_GEOMETRY.walking.rearZ).toBeGreaterThan(0.45);
     expect(STANCE_GEOMETRY.front.leadZ - STANCE_GEOMETRY.front.rearZ).toBeGreaterThan(0.65);
     expect(STANCE_GEOMETRY.front.pelvisDrop).toBeGreaterThan(STANCE_GEOMETRY.walking.pelvisDrop);
+    // Back stance shifts 70% weight over the rear foot (lead further forward than rear is back) with turned-out rear foot.
+    expect(STANCE_GEOMETRY.back.leadZ).toBeGreaterThan(Math.abs(STANCE_GEOMETRY.back.rearZ) + 0.15);
+    expect(STANCE_GEOMETRY.back.rearToeOutDeg).toBeGreaterThanOrEqual(65);
+    expect(STANCE_GEOMETRY.back.pelvisDrop).toBeGreaterThan(STANCE_GEOMETRY.walking.pelvisDrop);
   });
 });
