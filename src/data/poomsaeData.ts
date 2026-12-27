@@ -880,8 +880,8 @@ export const KICHO_SAM_BU: Poomsae = {
   name: 'Kicho Sam Bu',
   koreanName: '기초 3부',
   meaning:
-    'Basic Form 3 (White/Yellow Belt): introduces Back Stances (30% front / 70% rear) with Middle Inside-Outside Blocks on the turns and Horseback Riding Stances (Kima Jase, 50/50) with Middle Side Punches along the center line, paired with Forward Stance Middle Punches along the 20-step "I" pattern.',
-  beltLevel: 'White / Yellow Belt',
+    'Basic Form 3 (8th Geup): introduces Back Stances (30% front / 70% rear) with Middle Inside-Outside Blocks on the turns and Horseback Riding Stances (Kima Jase, 50/50) with Middle Side Punches along the center line, paired with Forward Stance Middle Punches along the 20-step "I" pattern.',
+  beltLevel: 'Yellow Stripe (8th Geup)',
   trigram: '三',
   totalSteps: 21,
   steps: [
