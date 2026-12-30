@@ -145,95 +145,102 @@ describe('step-boundary transitions', () => {
   });
 
   it('starts every step boundary seamlessly with zero arm-swap teleport and keeps one foot grounded', () => {
-    const steps = FORMS_CATALOG[0].steps;
-    let worstBoundaryJump = 0;
-    let worstBoundaryLabel = '';
-    const airborneViolations: string[] = [];
+    for (const formId of ['kicho-1', 'taegeuk-1', 'taegeuk-2'] as const) {
+      const steps = FORMS_CATALOG.find((f) => f.id === formId)!.steps;
+      let worstBoundaryJump = 0;
+      let worstBoundaryLabel = '';
+      const airborneViolations: string[] = [];
 
-    for (let i = 1; i < steps.length; i++) {
-      const prevStep = steps[i - 1];
-      const curStep = steps[i];
+      for (let i = 1; i < steps.length; i++) {
+        const prevStep = steps[i - 1];
+        const curStep = steps[i];
 
-      // 1. Solve previous step finish at p=1.
-      rig.root.position.set(prevStep.floorPosition[0] * 0.75, 0, prevStep.floorPosition[1] * 0.75);
-      rig.root.rotation.y = THREE.MathUtils.degToRad(prevStep.bodyRotationY);
-      rig.root.updateMatrixWorld(true);
-      const prevInput = studentPoseInputForStep(prevStep, 1);
-      applyStudentPose(solver, prevInput);
-
-      const prevJoints: Record<string, THREE.Vector3> = {};
-      for (const j of joints) prevJoints[j] = solver.worldPosition(j, new THREE.Vector3());
-      const prevAnkleWorld = {
-        left: prevJoints.LeftFoot.clone(),
-        right: prevJoints.RightFoot.clone(),
-      };
-      const prevToeDirWorld = {
-        left: solver.worldPosition('LeftToeBase', new THREE.Vector3()).sub(prevAnkleWorld.left).normalize(),
-        right: solver.worldPosition('RightToeBase', new THREE.Vector3()).sub(prevAnkleWorld.right).normalize(),
-      };
-      const prevArms = armTargetsAt(prevInput, 1);
-      const prevFinish = finishStanceState(prevInput, 1);
-      const targetRoot = new THREE.Matrix4()
-        .makeRotationY(THREE.MathUtils.degToRad(curStep.bodyRotationY))
-        .setPosition(curStep.floorPosition[0] * 0.75, 0, curStep.floorPosition[1] * 0.75);
-
-      const entry = {
-        prevAnkleWorld,
-        prevToeDirWorld,
-        prevPelvisDrop: prevFinish.pelvisDrop,
-        prevTorsoYawDeg: prevFinish.torsoYawDeg,
-        prevArms,
-        window: ENTRY_WINDOW,
-        footTravel: footTravelForStep(prevStep, curStep),
-        targetRoot,
-      };
-
-      // 2. At p=0 of curStep (root still at prev position/rotation), pose must match prev finish.
-      const startInput = studentPoseInputForStep(curStep, 0);
-      startInput.entry = entry;
-      applyStudentPose(solver, startInput);
-      for (const j of joints) {
-        const d = solver.worldPosition(j, new THREE.Vector3()).distanceTo(prevJoints[j]);
-        if (d > worstBoundaryJump) {
-          worstBoundaryJump = d;
-          worstBoundaryLabel = `b${i - 1}->${i} ${j} d=${d.toFixed(4)}`;
-        }
-      }
-
-      // 3. Sweep transition: at least one foot must remain planted on the mat (no double-foot hop).
-      for (let si = 0; si <= SAMPLES; si++) {
-        const p = (si / SAMPLES) * ENTRY_WINDOW;
-        const u = Math.min(1, p / ENTRY_WINDOW);
-        const su = u * u * (3 - 2 * u);
-        rig.root.position.lerpVectors(
-          new THREE.Vector3(prevStep.floorPosition[0] * 0.75, 0, prevStep.floorPosition[1] * 0.75),
-          new THREE.Vector3(curStep.floorPosition[0] * 0.75, 0, curStep.floorPosition[1] * 0.75),
-          su
-        );
-        const prevRotY = THREE.MathUtils.degToRad(prevStep.bodyRotationY);
-        const curRotY = THREE.MathUtils.degToRad(curStep.bodyRotationY);
-        let dRot = curRotY - prevRotY;
-        while (dRot > Math.PI) dRot -= 2 * Math.PI;
-        while (dRot < -Math.PI) dRot += 2 * Math.PI;
-        rig.root.rotation.y = prevRotY + dRot * su;
+        // 1. Solve previous step finish at p=1.
+        rig.root.position.set(prevStep.floorPosition[0] * 0.75, 0, prevStep.floorPosition[1] * 0.75);
+        rig.root.rotation.y = THREE.MathUtils.degToRad(prevStep.bodyRotationY);
         rig.root.updateMatrixWorld(true);
+        const prevInput = studentPoseInputForStep(prevStep, 1);
+        applyStudentPose(solver, prevInput);
 
-        const stepInput = studentPoseInputForStep(curStep, p);
-        stepInput.entry = entry;
-        applyStudentPose(solver, stepInput);
-        const ly = solver.worldPosition('LeftFoot', new THREE.Vector3()).y;
-        const ry = solver.worldPosition('RightFoot', new THREE.Vector3()).y;
-        if (Math.min(ly, ry) > 0.12) {
-          airborneViolations.push(`b${i - 1}->${i} si=${si}: both feet airborne (L=${ly.toFixed(3)}, R=${ry.toFixed(3)})`);
+        const prevJoints: Record<string, THREE.Vector3> = {};
+        for (const j of joints) prevJoints[j] = solver.worldPosition(j, new THREE.Vector3());
+        const prevAnkleWorld = {
+          left: prevJoints.LeftFoot.clone(),
+          right: prevJoints.RightFoot.clone(),
+        };
+        const prevToeDirWorld = {
+          left: solver.worldPosition('LeftToeBase', new THREE.Vector3()).sub(prevAnkleWorld.left).normalize(),
+          right: solver.worldPosition('RightToeBase', new THREE.Vector3()).sub(prevAnkleWorld.right).normalize(),
+        };
+        const prevArms = armTargetsAt(prevInput, 1);
+        const prevFinish = finishStanceState(prevInput, 1);
+        const targetRoot = new THREE.Matrix4()
+          .makeRotationY(THREE.MathUtils.degToRad(curStep.bodyRotationY))
+          .setPosition(curStep.floorPosition[0] * 0.75, 0, curStep.floorPosition[1] * 0.75);
+
+        const entry = {
+          prevAnkleWorld,
+          prevToeDirWorld,
+          prevPelvisDrop: prevFinish.pelvisDrop,
+          prevTorsoYawDeg: prevFinish.torsoYawDeg,
+          prevArms,
+          window: ENTRY_WINDOW,
+          footTravel: footTravelForStep(prevStep, curStep),
+          targetRoot,
+        };
+
+        // 2. At p=0 of curStep (root still at prev position/rotation), pose must match prev finish.
+        const startInput = studentPoseInputForStep(curStep, 0);
+        startInput.entry = entry;
+        applyStudentPose(solver, startInput);
+        for (const j of joints) {
+          const d = solver.worldPosition(j, new THREE.Vector3()).distanceTo(prevJoints[j]);
+          if (d > worstBoundaryJump) {
+            worstBoundaryJump = d;
+            worstBoundaryLabel = `${formId} b${i - 1}->${i} ${j} d=${d.toFixed(4)}`;
+          }
         }
-        if (curStep.actionType !== 'kick' && Math.max(ly, ry) > 0.18) {
-          airborneViolations.push(`b${i - 1}->${i} si=${si}: non-kick foot lifts too high (L=${ly.toFixed(3)}, R=${ry.toFixed(3)})`);
+
+        // 3. Sweep transition: at least one foot must remain planted on the mat (no double-foot hop).
+        for (let si = 0; si <= SAMPLES; si++) {
+          const p = (si / SAMPLES) * ENTRY_WINDOW;
+          const u = Math.min(1, p / ENTRY_WINDOW);
+          const su = u * u * (3 - 2 * u);
+          rig.root.position.lerpVectors(
+            new THREE.Vector3(prevStep.floorPosition[0] * 0.75, 0, prevStep.floorPosition[1] * 0.75),
+            new THREE.Vector3(curStep.floorPosition[0] * 0.75, 0, curStep.floorPosition[1] * 0.75),
+            su
+          );
+          const prevRotY = THREE.MathUtils.degToRad(prevStep.bodyRotationY);
+          const curRotY = THREE.MathUtils.degToRad(curStep.bodyRotationY);
+          let dRot =
+            curStep.turnDeltaDeg !== undefined
+              ? THREE.MathUtils.degToRad(curStep.turnDeltaDeg)
+              : curRotY - prevRotY;
+          if (curStep.turnDeltaDeg === undefined) {
+            while (dRot > Math.PI) dRot -= 2 * Math.PI;
+            while (dRot < -Math.PI) dRot += 2 * Math.PI;
+          }
+          rig.root.rotation.y = prevRotY + dRot * su;
+          rig.root.updateMatrixWorld(true);
+
+          const stepInput = studentPoseInputForStep(curStep, p);
+          stepInput.entry = entry;
+          applyStudentPose(solver, stepInput);
+          const ly = solver.worldPosition('LeftFoot', new THREE.Vector3()).y;
+          const ry = solver.worldPosition('RightFoot', new THREE.Vector3()).y;
+          if (Math.min(ly, ry) > 0.12) {
+            airborneViolations.push(`${formId} b${i - 1}->${i} si=${si}: both feet airborne (L=${ly.toFixed(3)}, R=${ry.toFixed(3)})`);
+          }
+          if (curStep.actionType !== 'kick' && Math.max(ly, ry) > 0.18) {
+            airborneViolations.push(`${formId} b${i - 1}->${i} si=${si}: non-kick foot lifts too high (L=${ly.toFixed(3)}, R=${ry.toFixed(3)})`);
+          }
         }
       }
-    }
 
-    expect(worstBoundaryJump, `boundary seam jump at ${worstBoundaryLabel}`).toBeLessThanOrEqual(0.02);
-    expect(airborneViolations, airborneViolations.join('\n')).toEqual([]);
+      expect(worstBoundaryJump, `boundary seam jump at ${worstBoundaryLabel}`).toBeLessThanOrEqual(0.02);
+      expect(airborneViolations, airborneViolations.join('\n')).toEqual([]);
+    }
   });
 
   it('anchors the pivot foot along the travel axis on 180° turns (Kicho Il Bu and Taegeuk 1)', () => {
@@ -270,6 +277,14 @@ describe('step-boundary transitions', () => {
           { from: 14, to: 15, pivotBone: 'LeftFoot' },
         ],
       },
+      {
+        formId: 'taegeuk-2',
+        pairs: [
+          { from: 2, to: 3, pivotBone: 'LeftFoot' },
+          { from: 8, to: 9, pivotBone: 'LeftFoot' },
+          { from: 13, to: 14, pivotBone: 'LeftFoot' },
+        ],
+      },
     ];
     for (const { formId, pairs } of checks) {
       const steps = FORMS_CATALOG.find((f) => f.id === formId)!.steps;
@@ -293,15 +308,32 @@ describe('step-boundary transitions', () => {
         expect(Math.abs(after.x - before.x), `${formId} pivot X drift on ${from}->${to}`).toBeLessThan(0.03);
       }
     }
+
+    // Verify official Kukkiwon 180° turn directions in Taegeuk Il Jang:
+    // Step 3 (-180° clockwise/right), Step 9 (+180° counter-clockwise/left toward inside of form),
+    // Step 15 (-180° clockwise/right).
+    const taegeuk1 = FORMS_CATALOG.find((f) => f.id === 'taegeuk-1')!.steps;
+    expect(taegeuk1[3].turnDeltaDeg).toBe(-180);
+    expect(taegeuk1[9].turnDeltaDeg).toBe(180);
+    expect(taegeuk1[15].turnDeltaDeg).toBe(-180);
+
+    const taegeuk2 = FORMS_CATALOG.find((f) => f.id === 'taegeuk-2')!.steps;
+    expect(taegeuk2[3].turnDeltaDeg).toBe(-180);
+    expect(taegeuk2[9].turnDeltaDeg).toBe(-180);
+    expect(taegeuk2[13].turnDeltaDeg).toBe(270);
+    expect(taegeuk2[14].turnDeltaDeg).toBe(-180);
   });
 
-  it('pivots on the front right foot while orbiting the back left foot 270° counter-clockwise on Kicho Il Bu, Ee Bu & Sam Bu steps 8->9 and 16->17', () => {
-    for (const formId of ['kicho-1', 'kicho-2', 'kicho-3'] as const) {
+  it('pivots on the front right foot while orbiting the back left foot 270° counter-clockwise on Kicho 1–3 and Taegeuk 2', () => {
+    const orbitCases: Array<{ formId: string; pairs: ReadonlyArray<readonly [number, number]>; minClearance: number }> = [
+      { formId: 'kicho-1', pairs: [[8, 9], [16, 17]], minClearance: 0.6 },
+      { formId: 'kicho-2', pairs: [[8, 9], [16, 17]], minClearance: 0.6 },
+      { formId: 'kicho-3', pairs: [[8, 9], [16, 17]], minClearance: 0.55 },
+      { formId: 'taegeuk-2', pairs: [[12, 13]], minClearance: 0.45 },
+    ];
+    for (const { formId, pairs, minClearance } of orbitCases) {
       const steps = FORMS_CATALOG.find((f) => f.id === formId)!.steps;
-      for (const [from, to] of [
-        [8, 9],
-        [16, 17],
-      ] as const) {
+      for (const [from, to] of pairs) {
         const prevStep = steps[from];
         const curStep = steps[to];
         expect(curStep.turnDeltaDeg).toBe(270);
@@ -359,7 +391,6 @@ describe('step-boundary transitions', () => {
         }
 
         expect(maxPivotDrift, `${formId} step ${from}->${to} front pivot drift`).toBeLessThan(0.02);
-        const minClearance = formId === 'kicho-3' ? 0.55 : 0.6;
         expect(minFootSeparation, `${formId} step ${from}->${to} sweeping back foot clearance`).toBeGreaterThan(minClearance);
       }
     }

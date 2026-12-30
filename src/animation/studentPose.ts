@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { PoseSolver } from './kinematics';
-import type { StanceOverride } from '../types';
+import type { StanceOverride, TechniqueId } from '../types';
 import { bodyVolume, bodyPenetration, projectOutOfBody, type Capsule } from './bodyVolume';
 
 /**
@@ -27,6 +27,8 @@ export type BlockHeight = 'low' | 'middle' | 'high';
 export interface StudentPoseInput {
   actionType: 'block' | 'punch' | 'kick' | 'ready' | 'strike';
   blockHeight?: BlockHeight;
+  /** Canonical technique ID from `TECHNIQUE_LIBRARY` for unambiguous pose dispatch. */
+  techniqueId?: TechniqueId;
   techniqueSide: TechniqueSide;
   stanceKind: StanceKind;
   stanceLead: TechniqueSide | 'neutral';
@@ -641,44 +643,50 @@ function highBlockFinish(side: TechniqueSide, pelvisDrop = 0.05): ArmTarget {
   };
 }
 
-/** Momtong an-makgi / bakkat-makgi: forearm sweeps across chest or inside-to-outside in Back Stance. */
-function innerBlockChamber(side: TechniqueSide, pelvisDrop = 0.05): ArmTarget {
+/** Momtong an-makgi (몸통안막기): outside-to-inside middle block. */
+function middleOutsideInBlockChamber(side: TechniqueSide, pelvisDrop = 0.05): ArmTarget {
   const s = sideSign(side);
   const dropOffset = pelvisDrop - 0.05;
-  if (pelvisDrop > 0.06) {
-    // Back stance inside-to-outside block: chamber low & inside in front of the
-    // torso so the forearm sweeps cleanly outward & upward along the front line.
-    return {
-      wrist: [-0.02 * s, 1.16 - dropOffset, 0.27],
-      pole: [0.5 * s, -0.75, 0.4],
-      rollUp: [0.2 * s, -0.8, 0.55],
-    };
-  }
   return {
-    wrist: [0.37 * s, 1.33 - dropOffset, -0.22],
-    pole: [0.6 * s, 0.25, -0.45],
-    rollUp: [0.25 * s, 0.45, 0.85],
+    wrist: [0.42 * s, 1.33 - dropOffset, -0.02],
+    pole: [0.55 * s, -0.8, -0.22],
+    rollUp: [0.55 * s, 0.15, 0.82],
   };
 }
 
-function innerBlockFinish(side: TechniqueSide, pelvisDrop = 0.05): ArmTarget {
+function middleOutsideInBlockFinish(side: TechniqueSide, pelvisDrop = 0.05): ArmTarget {
   const s = sideSign(side);
   const dropOffset = pelvisDrop - 0.05;
-  if (pelvisDrop > 0.06) {
-    // Back stance side-facing block: lowered elbow forward in front of the lead
-    // shoulder (~85° bend) with vertical forearm so knuckles face straight out
-    // (+Z), sit parallel to the floor (~1° tilt), and align right at nose level.
-    return {
-      wrist: [0.18 * s, 1.37 - dropOffset, 0.42],
-      pole: [0.08 * s, -0.92, 0.38],
-      rollUp: [0, 0, 1],
-    };
-  }
+  // Lowered elbow tucked in front of the ribs (~95° bend, no chicken-wing flare),
+  // upright forearm stopping on the centerline at nose level (below eyesight)
+  // with palm inward and knuckles horizontal facing straight forward (+Z).
   return {
-    // Fist finishes near the centre line at shoulder height, a fist's width clear of the chest.
-    wrist: [0.02 * s, 1.26 - dropOffset, 0.27],
-    pole: [0.6 * s, -0.72, 0.25],
-    rollUp: [0.2 * s, 0.35, 0.91],
+    wrist: [0.04 * s, 1.37 - dropOffset, 0.22],
+    pole: [0.04 * s, -0.99, 0.14],
+    rollUp: [0, 0, 1],
+  };
+}
+
+/** Momtong bakkat-makgi (몸통 바깥막기): inside-to-outside middle block (e.g. Back Stance). */
+function middleInsideOutBlockChamber(side: TechniqueSide, pelvisDrop = 0.05): ArmTarget {
+  const s = sideSign(side);
+  const dropOffset = pelvisDrop - 0.05;
+  return {
+    wrist: [-0.02 * s, 1.16 - dropOffset, 0.27],
+    pole: [0.5 * s, -0.75, 0.4],
+    rollUp: [0.2 * s, -0.8, 0.55],
+  };
+}
+
+function middleInsideOutBlockFinish(side: TechniqueSide, pelvisDrop = 0.05): ArmTarget {
+  const s = sideSign(side);
+  const dropOffset = pelvisDrop - 0.05;
+  // Lowered elbow forward in front of the lead shoulder (~85° bend) with vertical
+  // forearm so knuckles face straight out (+Z), parallel to the floor, at nose level.
+  return {
+    wrist: [0.18 * s, 1.37 - dropOffset, 0.42],
+    pole: [0.08 * s, -0.92, 0.38],
+    rollUp: [0, 0, 1],
   };
 }
 
@@ -695,19 +703,37 @@ function guardArm(side: TechniqueSide): ArmTarget {
 export function blockTargets(
   height: BlockHeight,
   side: TechniqueSide,
-  pelvisDrop = 0.05
+  pelvisDrop = 0.05,
+  techniqueId?: TechniqueId
 ): { chamber: ArmTarget; finish: ArmTarget } {
-  if (height === 'high') {
+  if (techniqueId === 'high_block' || (!techniqueId && height === 'high')) {
     return {
       chamber: highBlockChamber(side, pelvisDrop),
       finish: highBlockFinish(side, pelvisDrop),
     };
   }
-  if (height === 'middle') {
+  if (techniqueId === 'middle_inside_out_block') {
     return {
-      chamber: innerBlockChamber(side, pelvisDrop),
-      finish: innerBlockFinish(side, pelvisDrop),
+      chamber: middleInsideOutBlockChamber(side, pelvisDrop),
+      finish: middleInsideOutBlockFinish(side, pelvisDrop),
     };
+  }
+  if (techniqueId === 'middle_outside_in_block') {
+    return {
+      chamber: middleOutsideInBlockChamber(side, pelvisDrop),
+      finish: middleOutsideInBlockFinish(side, pelvisDrop),
+    };
+  }
+  if (height === 'middle') {
+    return pelvisDrop > 0.06
+      ? {
+          chamber: middleInsideOutBlockChamber(side, pelvisDrop),
+          finish: middleInsideOutBlockFinish(side, pelvisDrop),
+        }
+      : {
+          chamber: middleOutsideInBlockChamber(side, pelvisDrop),
+          finish: middleOutsideInBlockFinish(side, pelvisDrop),
+        };
   }
   return { chamber: lowBlockChamber(side), finish: lowBlockFinish(side) };
 }
@@ -819,6 +845,17 @@ function torsoYawFor(input: StudentPoseInput, p: number, s: number): number {
   // drives the other shoulder forward, so the side sign is negated here).
   if (input.actionType === 'punch') return -s * (10 + 21 * powerCurve(p, 0.55));
   if (input.actionType === 'kick') return 6 * s;
+  // Outside-to-inside middle block (Momtong An-makgi): drive the blocking
+  // shoulder slightly forward as the reaction fist pulls back to the hip.
+  if (
+    input.techniqueId === 'middle_outside_in_block' ||
+    (!input.techniqueId &&
+      input.actionType === 'block' &&
+      input.blockHeight === 'middle' &&
+      input.stanceKind === 'walking')
+  ) {
+    return -14 * s;
+  }
   return stance.torsoYawDeg * s;
 }
 
@@ -832,8 +869,9 @@ export function finishStanceState(
 ): { pelvisDrop: number; torsoYawDeg: number } {
   const stance = stanceFor(input);
   const s = sideSign(input.techniqueSide);
+  const kickDrop = input.actionType === 'kick' && input.stanceKind !== 'front' ? 0.02 : 0;
   return {
-    pelvisDrop: stance.pelvisDrop + (input.actionType === 'kick' ? 0.02 : 0),
+    pelvisDrop: stance.pelvisDrop + kickDrop,
     torsoYawDeg: torsoYawFor(input, clamp01(progress), s),
   };
 }
@@ -1088,12 +1126,15 @@ export function armTargetsAt(input: StudentPoseInput, progress: number): ArmTarg
 
   if (input.actionType === 'block') {
     const height = input.blockHeight ?? 'low';
-    const { chamber, finish } = blockTargets(height, side, pelvisDrop);
+    const { chamber, finish } = blockTargets(height, side, pelvisDrop, input.techniqueId);
     const mix = powerCurve(p, 0.5, 0.3);
-    // Low & walking-stance inner blocks need a +0.16 m forward bow to clear the
-    // chest; high block and side-facing Back Stance block chamber already in front
+    const isInsideOutBlock =
+      input.techniqueId === 'middle_inside_out_block' ||
+      (!input.techniqueId && height === 'middle' && input.stanceKind === 'back');
+    // Low & outside-to-inside middle blocks need a +0.16 m forward bow to clear
+    // the chest; high block and inside-to-outside block already chamber in front
     // of the torso and sweep cleanly with a small bow.
-    const bowAmp = height === 'high' ? 0.02 : height === 'middle' && input.stanceKind === 'back' ? 0.05 : 0.16;
+    const bowAmp = height === 'high' ? 0.02 : isInsideOutBlock ? 0.05 : 0.16;
     return pack(
       sweepArm(chamber, finish, mix, side, bowAmp),
       // A low block's other hand travels too — in front of the hips, then onto
@@ -1105,13 +1146,14 @@ export function armTargetsAt(input: StudentPoseInput, progress: number): ArmTarg
   }
 
   if (input.actionType === 'kick') {
-    // Guard is held through the kick; the landed step finishes with a punch.
+    // Guard is held through the kick; the landed step finishes with a punch
+    // (middle or high punch depending on the technique's target height).
     const punchMix =
       p <= KICK_PUNCH_START ? 0 : powerCurve((p - KICK_PUNCH_START) / (1 - KICK_PUNCH_START), 0.5);
     const chamberMix =
       p <= KICK_PHASE.impactEnd ? 0 : smoothstep((p - KICK_PHASE.impactEnd) / (1 - KICK_PHASE.impactEnd));
     return pack(
-      lerpArm(guardArm(side), punchFinish(side), punchMix, side),
+      lerpArm(guardArm(side), punchFinish(side, input.blockHeight ?? 'middle', input.stanceKind), punchMix, side),
       lerpArm(guardArm(offSide), hipChamber(offSide, pelvisDrop), chamberMix, offSide)
     );
   }

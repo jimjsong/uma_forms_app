@@ -375,6 +375,43 @@ describe('student poses: the front kick goes forwards, not backwards', () => {
     expect(fist.height).toBeLessThan(1.4);
   });
 
+  it('finishes front-kick-then-high-punch clearly higher than front-kick-then-middle-punch', () => {
+    const { solver: midSolver } = setup();
+    applyStudentPose(
+      midSolver,
+      pose({
+        actionType: 'kick',
+        blockHeight: 'middle',
+        techniqueId: 'front_kick_middle_punch',
+        techniqueSide: 'right',
+        stanceKind: 'walking',
+        stanceLead: 'right',
+        progress: 1,
+      })
+    );
+    const midHand = midSolver.worldPosition('RightHand');
+    const midShoulder = midSolver.worldPosition('RightArm');
+
+    const { solver: highSolver } = setup();
+    applyStudentPose(
+      highSolver,
+      pose({
+        actionType: 'kick',
+        blockHeight: 'high',
+        techniqueId: 'front_kick_high_punch',
+        techniqueSide: 'right',
+        stanceKind: 'front',
+        stanceLead: 'right',
+        progress: 1,
+      })
+    );
+    const highHand = highSolver.worldPosition('RightHand');
+    const highShoulder = highSolver.worldPosition('RightArm');
+
+    // Relative to each stance's shoulder height, the high punch lands clearly above the middle punch.
+    expect(highHand.y - highShoulder.y).toBeGreaterThan(midHand.y - midShoulder.y + 0.14);
+  });
+
   it('executes a clean high-knee chamber, crisp straight snap extension, and re-chamber', () => {
     const { solver } = setup();
     const kneeAngleAt = (p: number) => {
@@ -689,18 +726,43 @@ describe('student poses: blocks finish where the textbook says', () => {
     expect(Math.abs(highFist.lateral)).toBeLessThan(0.2);
   });
 
-  it('finishes the inner block across the centre line', () => {
-    const { solver } = setup();
-    applyStudentPose(
-      solver,
-      pose({ actionType: 'block', blockHeight: 'middle', techniqueSide: 'right', progress: 1 })
-    );
-    // A kick-step punch keeps the upright kick stance, so it gets less hip
-    // rotation than a standing reverse punch: reached by arm extension, not by
-    // shoulder drive.
-    const fist = bodyFrame(solver, solver.worldPosition('RightHand'));
-    expect(fist.lateral).toBeGreaterThan(-0.08); // right fist has crossed toward the left
-    expect(fist.height).toBeGreaterThan(1.1); // chest/shoulder height
+  it('finishes the walking-stance outside-to-inside middle block with an upright forearm on the centre line', () => {
+    for (const side of ['left', 'right'] as const) {
+      const { solver } = setup();
+      applyStudentPose(
+        solver,
+        pose({
+          actionType: 'block',
+          blockHeight: 'middle',
+          stanceKind: 'walking',
+          stanceLead: side === 'left' ? 'right' : 'left',
+          techniqueSide: side,
+          progress: 1,
+        })
+      );
+      const prefix = side === 'left' ? 'Left' : 'Right';
+      const shoulder = solver.worldPosition(`${prefix}Arm`);
+      const elbow = solver.worldPosition(`${prefix}ForeArm`);
+      const hand = solver.worldPosition(`${prefix}Hand`);
+      const fist = bodyFrame(solver, hand);
+
+      // Fist stops near the centre line at nose/shoulder height (below eyesight, never low across belly).
+      expect(Math.abs(fist.lateral)).toBeLessThan(0.08);
+      expect(fist.height).toBeGreaterThan(shoulder.y + 0.02);
+      expect(fist.height).toBeLessThan(1.40);
+
+      // Forearm is upright (clearly > 45° above horizontal, never horizontal across the chest).
+      const forearm = hand.clone().sub(elbow).normalize();
+      const pitchDeg = THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(forearm.y, -1, 1)));
+      expect(pitchDeg, `${side} middle block forearm pitch`).toBeGreaterThan(45);
+
+      // Elbow bends cleanly in the Kukkiwon 85°–125° range (tucked down, not flared out).
+      const upper = shoulder.clone().sub(elbow).normalize();
+      const lower = hand.clone().sub(elbow).normalize();
+      const elbowDeg = THREE.MathUtils.radToDeg(Math.acos(THREE.MathUtils.clamp(upper.dot(lower), -1, 1)));
+      expect(elbowDeg, `${side} middle block elbow bend`).toBeGreaterThan(85);
+      expect(elbowDeg, `${side} middle block elbow bend`).toBeLessThan(125);
+    }
   });
 });
 

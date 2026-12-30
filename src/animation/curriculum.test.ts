@@ -178,13 +178,84 @@ describe('curriculum: every step poses the real rig without breaking it', () => 
     const byNumber = (steps: PoomsaeStep[], n: number) =>
       steps.find((s) => s.stepNumber === n && s.actionType !== undefined)!;
 
-    // Taegeuk 1 Step 6: "Right Reverse Punch (In Stance)" is thrown from a left long stance.
+    // Taegeuk Il Jang (Official Kukkiwon 18 movements + Jumbi):
+    // Walking stances on lateral bars (1–4, 7–10, 13–16), Front stances on center
+    // spine (5–6, 11–12, 17–18), opposite-arm Inside Middle Blocks on 7 & 9 and
+    // Reverse Punches on 6, 8, 10, 12, Front Kicks on 14 & 16, and Kihap on 18.
+    expect(taegeuk1).toHaveLength(19);
+    expect(
+      taegeuk1.filter((s) => s.stanceType === 'walking').map((s) => s.stepNumber)
+    ).toEqual([1, 2, 3, 4, 7, 8, 9, 10, 13, 14, 15, 16]);
+    expect(
+      taegeuk1.filter((s) => s.stanceType === 'front').map((s) => s.stepNumber)
+    ).toEqual([5, 6, 11, 12, 17, 18]);
+    expect(
+      taegeuk1.filter((s) => s.actionType === 'kick').map((s) => s.stepNumber)
+    ).toEqual([14, 16]);
+    expect(taegeuk1.filter((s) => s.kiahp).map((s) => s.stepNumber)).toEqual([18]);
+
+    // Step 6 & 12: reverse punches in front stance.
     const reverse = byNumber(taegeuk1, 6);
     expect(reverse.stanceEnglish).toMatch(/left/i);
     const reverseInput = studentPoseInputForStep(reverse, 1);
     expect(reverseInput.techniqueSide).toBe('right');
     expect(reverseInput.stanceLead).toBe('left');
     expect(reverseInput.stanceKind).toBe('front');
+
+    const reverse12 = studentPoseInputForStep(byNumber(taegeuk1, 12), 1);
+    expect(reverse12.stanceLead).toBe('right');
+    expect(reverse12.techniqueSide).toBe('left');
+    expect(reverse12.stanceKind).toBe('front');
+
+    // Steps 7–10: opposite-arm Inside Middle Blocks and Reverse Middle Punches.
+    const expectedMidBar: Array<[number, 'left' | 'right', 'left' | 'right', 'block' | 'punch']> = [
+      [7, 'right', 'left', 'block'],
+      [8, 'left', 'right', 'punch'],
+      [9, 'left', 'right', 'block'],
+      [10, 'right', 'left', 'punch'],
+    ];
+    for (const [stepNum, stanceLead, techniqueSide, actionType] of expectedMidBar) {
+      const inp = studentPoseInputForStep(byNumber(taegeuk1, stepNum), 1);
+      expect(inp.stanceKind, `taegeuk-1 step ${stepNum} stance`).toBe('walking');
+      expect(inp.stanceLead, `taegeuk-1 step ${stepNum} stanceLead`).toBe(stanceLead);
+      expect(inp.techniqueSide, `taegeuk-1 step ${stepNum} techniqueSide`).toBe(techniqueSide);
+      expect(inp.actionType, `taegeuk-1 step ${stepNum} actionType`).toBe(actionType);
+    }
+
+    // Taegeuk Ee Jang (Official Kukkiwon 18 movements + Jumbi):
+    const taegeuk2 = FORMS_CATALOG.find((f) => f.id === 'taegeuk-2')!.steps;
+    expect(taegeuk2).toHaveLength(19);
+    expect(
+      taegeuk2.filter((s) => s.stanceType === 'front').map((s) => s.stepNumber)
+    ).toEqual([2, 4, 8, 10]);
+    expect(
+      taegeuk2.filter((s) => s.stanceType === 'walking').map((s) => s.stepNumber)
+    ).toEqual([1, 3, 5, 6, 7, 9, 11, 12, 13, 14, 15, 16, 17, 18]);
+    expect(
+      taegeuk2.filter((s) => s.techniqueId === 'middle_outside_in_block').map((s) => s.stepNumber)
+    ).toEqual([5, 6, 13, 14]);
+    expect(
+      taegeuk2.filter((s) => s.techniqueId === 'high_block').map((s) => s.stepNumber)
+    ).toEqual([11, 12]);
+    expect(
+      taegeuk2.filter((s) => s.techniqueId === 'front_kick_high_punch').map((s) => s.stepNumber)
+    ).toEqual([8, 10]);
+    expect(
+      taegeuk2.filter((s) => s.techniqueId === 'front_kick_middle_punch').map((s) => s.stepNumber)
+    ).toEqual([16, 17, 18]);
+    expect(taegeuk2.filter((s) => s.kiahp).map((s) => s.stepNumber)).toEqual([18]);
+    expect(taegeuk2[13].turnDeltaDeg).toBe(270);
+    // Opposite-arm outside-to-inside blocks on 5, 6, 13, 14:
+    for (const [stepNum, stanceLead, techniqueSide] of [
+      [5, 'left', 'right'],
+      [6, 'right', 'left'],
+      [13, 'left', 'right'],
+      [14, 'right', 'left'],
+    ] as const) {
+      const inp = studentPoseInputForStep(byNumber(taegeuk2, stepNum), 1);
+      expect(inp.stanceLead, `taegeuk-2 step ${stepNum} stanceLead`).toBe(stanceLead);
+      expect(inp.techniqueSide, `taegeuk-2 step ${stepNum} techniqueSide`).toBe(techniqueSide);
+    }
 
     // Kicho Il Bu: Jumbi + 20 all-forward-stance movements, with Kihap on steps 8 & 16.
     expect(kicho1).toHaveLength(21);

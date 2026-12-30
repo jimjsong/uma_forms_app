@@ -4,6 +4,27 @@ export type BeltColor = 'white' | 'yellow' | 'green' | 'blue' | 'red' | 'black';
 
 export type TargetArea = 'low' | 'middle' | 'high';
 
+export type Side = 'left' | 'right';
+
+export type StanceId = 'walking' | 'front' | 'back' | 'horse' | 'tiger' | 'ready' | 'charyeot';
+
+/**
+ * Canonical technique identifiers shared across all forms (Kicho 1–3, Taegeuk 1–8,
+ * and Black Belt forms). Every form step references one of these IDs so 3D pose
+ * geometry, terminology, and coaching cues come from a single source of truth.
+ */
+export type TechniqueId =
+  | 'ready'
+  | 'low_block'
+  | 'middle_outside_in_block'
+  | 'middle_inside_out_block'
+  | 'high_block'
+  | 'middle_punch'
+  | 'high_punch'
+  | 'middle_side_punch'
+  | 'front_kick_middle_punch'
+  | 'front_kick_high_punch';
+
 /**
  * Per-step override of the shared stance geometry (see STANCES in
  * `animation/studentPose.ts`). Used when one movement of the form holds a stance
@@ -51,10 +72,16 @@ export interface PoomsaeStep {
    * `-180` for a 180° clockwise turn). Defaults to shortest angular path.
    */
   turnDeltaDeg?: number;
-  stanceType: 'walking' | 'front' | 'back' | 'horse' | 'tiger' | 'ready' | 'charyeot';
+  stanceType: StanceId;
+  /** Canonical lead leg side (`'neutral'` for symmetric ready/attention stances). */
+  stanceLead?: Side | 'neutral';
   /** Optional tweak of this step's stance geometry, merged over the shared kind. */
   stanceOverride?: StanceOverride;
   actionType: 'block' | 'punch' | 'kick' | 'strike' | 'ready';
+  /** Canonical technique ID from `TECHNIQUE_LIBRARY` (single source of truth). */
+  techniqueId?: TechniqueId;
+  /** Canonical active limb side (independent of `stanceLead`, e.g. reverse punch or opposite-arm block). */
+  techniqueSide?: Side;
 }
 
 export interface Poomsae {

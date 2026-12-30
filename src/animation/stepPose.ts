@@ -52,7 +52,10 @@ export function footTravelForStep(
   prevStep: PoomsaeStep,
   step: PoomsaeStep
 ): { left: FootTravel; right: FootTravel } {
-  const lead = sideFromText(step.stanceEnglish) ?? sideFromText(step.englishTitle) ?? 'left';
+  const lead: TechniqueSide =
+    step.stanceLead && step.stanceLead !== 'neutral'
+      ? step.stanceLead
+      : sideFromText(step.stanceEnglish) ?? sideFromText(step.englishTitle) ?? 'left';
   const fromParallel = prevStep.stanceType === 'ready' || prevStep.stanceType === 'charyeot';
   if (fromParallel) {
     // The lead foot sweeps out into the turn; the support foot pivots on the mat.
@@ -65,13 +68,20 @@ export function footTravelForStep(
 
 export function studentPoseInputForStep(step: PoomsaeStep, progress: number): StudentPoseInput {
   const techniqueSide =
-    sideFromText(step.englishTitle) ?? sideFromText(step.techniqueEnglish) ?? 'left';
+    step.techniqueSide ??
+    sideFromText(step.techniqueEnglish) ??
+    sideFromText(step.englishTitle) ??
+    'left';
   const stanceLead =
-    sideFromText(step.stanceEnglish) ?? sideFromText(step.englishTitle) ?? techniqueSide;
+    step.stanceLead ??
+    sideFromText(step.stanceEnglish) ??
+    sideFromText(step.englishTitle) ??
+    techniqueSide;
 
   return {
     actionType: step.actionType,
     blockHeight: step.targetArea,
+    techniqueId: step.techniqueId,
     techniqueSide,
     stanceKind: stanceKindForStep(step),
     stanceOverride: step.stanceOverride,
