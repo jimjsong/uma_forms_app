@@ -145,8 +145,9 @@ describe('step-boundary transitions', () => {
   });
 
   it('starts every step boundary seamlessly with zero arm-swap teleport and keeps one foot grounded', () => {
-    for (const formId of ['kicho-1', 'taegeuk-1', 'taegeuk-2'] as const) {
-      const steps = FORMS_CATALOG.find((f) => f.id === formId)!.steps;
+    for (const form of FORMS_CATALOG) {
+      const formId = form.id;
+      const steps = form.steps;
       let worstBoundaryJump = 0;
       let worstBoundaryLabel = '';
       const airborneViolations: string[] = [];
@@ -183,6 +184,7 @@ describe('step-boundary transitions', () => {
           prevToeDirWorld,
           prevPelvisDrop: prevFinish.pelvisDrop,
           prevTorsoYawDeg: prevFinish.torsoYawDeg,
+          prevHipShare: prevFinish.hipShare,
           prevArms,
           window: ENTRY_WINDOW,
           footTravel: footTravelForStep(prevStep, curStep),
@@ -232,7 +234,7 @@ describe('step-boundary transitions', () => {
           if (Math.min(ly, ry) > 0.12) {
             airborneViolations.push(`${formId} b${i - 1}->${i} si=${si}: both feet airborne (L=${ly.toFixed(3)}, R=${ry.toFixed(3)})`);
           }
-          if (curStep.actionType !== 'kick' && Math.max(ly, ry) > 0.18) {
+          if (curStep.actionType !== 'kick' && curStep.techniqueId !== 'knee_strike' && Math.max(ly, ry) > 0.18) {
             airborneViolations.push(`${formId} b${i - 1}->${i} si=${si}: non-kick foot lifts too high (L=${ly.toFixed(3)}, R=${ry.toFixed(3)})`);
           }
         }

@@ -3,7 +3,10 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+const base = process.env.GITHUB_PAGES === 'true' ? '/uma_forms_app/' : '/';
+
 export default defineConfig({
+  base,
   server: {
     host: true,
     allowedHosts: true,
@@ -17,7 +20,7 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'mask-icon.svg', 'models/*.glb'],
+      includeAssets: ['favicon.svg', 'apple-touch-icon.png', 'mask-icon.svg', 'models/*.glb', 'images/*.png'],
       manifest: {
         name: 'UMA Taekwondo 3D Forms',
         short_name: 'TKD 3D Forms',
@@ -26,14 +29,16 @@ export default defineConfig({
         background_color: '#020617',
         display: 'standalone',
         orientation: 'any',
+        start_url: base,
+        scope: base,
         icons: [
           {
-            src: '/pwa-192x192.png',
+            src: 'pwa-192x192.png',
             sizes: '192x192',
             type: 'image/png'
           },
           {
-            src: '/pwa-512x512.png',
+            src: 'pwa-512x512.png',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'any maskable'

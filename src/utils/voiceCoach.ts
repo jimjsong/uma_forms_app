@@ -32,11 +32,13 @@ export function buildStepNarration(form: Poomsae, step: PoomsaeStep): string {
   return normalizeForSpeech(parts.join(' '));
 }
 
-export const KIHAP_SFX_URL = '/audio/sfx/kihap.mp3';
+const ASSET_BASE = import.meta.env.BASE_URL || '/';
+
+export const KIHAP_SFX_URL = `${ASSET_BASE}audio/sfx/kihap.mp3`;
 
 /** Public URL for a pre-synthesized step MP3 clip (works in open-source Chromium, Safari, Chrome, iOS, Android). */
 export function stepAudioUrl(formId: string, stepNumber: number): string {
-  return `/audio/${formId}/step-${stepNumber}.mp3`;
+  return `${ASSET_BASE}audio/${formId}/step-${stepNumber}.mp3`;
 }
 
 /** Picks a natural-sounding English voice when available in the browser. */

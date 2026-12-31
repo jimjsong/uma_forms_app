@@ -25,11 +25,15 @@ export function stanceKindForStep(step: PoomsaeStep): StanceKind {
       return 'back';
     case 'horse':
       return 'horse';
+    case 'tiger':
+      return 'tiger';
+    case 'closed':
+      return 'closed';
+    case 'cross':
+      return 'cross';
     case 'ready':
     case 'charyeot':
       return 'parallel';
-    // Tiger stance is not modelled yet; a walking stance is the
-    // closest thing the avatar can hold without the feet leaving the mat.
     default:
       return 'walking';
   }

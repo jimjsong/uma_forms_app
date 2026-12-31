@@ -10,27 +10,50 @@ import { footTravelForStep, studentPoseInputForStep } from '../../animation/step
 import { isVoiceCoachSpeaking, playKihapSfx } from '../../utils/voiceCoach';
 
 
+import type { HandShape } from '../../types';
+
 // ══════════════════════════════════════════════════════════════════════════════
-// OFFICIAL KUKKIWON FIST (바른 주먹 - Barun Jumeok)
-// Anatomical rotation: All 4 fingers curled 240° into palm, thumb locked tight
-// across 2nd phalanges of index and middle fingers, wrist aligned flat.
+// OFFICIAL KUKKIWON HAND SHAPES (바른 주먹 / 손날 / 바탕손 / 편손끝)
 // ══════════════════════════════════════════════════════════════════════════════
-function applyKukkiwonFists(bones: Map<string, THREE.Bone>) {
+function applyKukkiwonHandShape(bones: Map<string, THREE.Bone>, shape: HandShape = 'fist') {
   ['Left', 'Right'].forEach((side) => {
     const isLeft = side === 'Left';
 
-    // 1. Four fingers rolled tightly into the palm
+    if (shape === 'knifehand' || shape === 'spearhand' || shape === 'palm') {
+      // Open martial arts hand: fingers extended straight together (gentle curve on palm),
+      // thumb tucked neatly across the side of the palm.
+      const flex = shape === 'palm' ? 0.18 : 0.08;
+      ['Index', 'Middle', 'Ring', 'Pinky'].forEach((finger) => {
+        const b1 = bones.get(`mixamorig${side}Hand${finger}1`);
+        const b2 = bones.get(`mixamorig${side}Hand${finger}2`);
+        const b3 = bones.get(`mixamorig${side}Hand${finger}3`);
+        if (b1) b1.rotateX(flex);
+        if (b2) b2.rotateX(flex * 0.6);
+        if (b3) b3.rotateX(flex * 0.4);
+      });
+      const t1 = bones.get(`mixamorig${side}HandThumb1`);
+      const t2 = bones.get(`mixamorig${side}HandThumb2`);
+      const t3 = bones.get(`mixamorig${side}HandThumb3`);
+      if (t1) {
+        t1.rotateX(0.35);
+        t1.rotateY(isLeft ? 0.55 : -0.55);
+        t1.rotateZ(isLeft ? -0.7 : 0.7);
+      }
+      if (t2) t2.rotateX(0.45);
+      if (t3) t3.rotateX(0.45);
+      return;
+    }
+
+    // Clenched Kukkiwon Fist (Barun Jumeok): 4 fingers rolled into palm, thumb locked across.
     ['Index', 'Middle', 'Ring', 'Pinky'].forEach((finger) => {
       const b1 = bones.get(`mixamorig${side}Hand${finger}1`);
       const b2 = bones.get(`mixamorig${side}Hand${finger}2`);
       const b3 = bones.get(`mixamorig${side}Hand${finger}3`);
-      // Local X axis is the knuckle hinge axis in Mixamo/glTF
       if (b1) b1.rotateX(1.35); // 77° proximal knuckle flex
       if (b2) b2.rotateX(1.52); // 87° PIP joint flex
       if (b3) b3.rotateX(1.26); // 72° DIP joint flex into palm
     });
 
-    // 2. Thumb locked firmly across index and middle fingers
     const t1 = bones.get(`mixamorig${side}HandThumb1`);
     const t2 = bones.get(`mixamorig${side}HandThumb2`);
     const t3 = bones.get(`mixamorig${side}HandThumb3`);
@@ -44,11 +67,13 @@ function applyKukkiwonFists(bones: Map<string, THREE.Bone>) {
   });
 }
 
+const SENSEI_MODEL_URL = `${import.meta.env.BASE_URL}models/sensei.glb?v=15`;
+
 export const AvatarMartialArtist = () => {
   const isMirrorMode = usePlayerStore((s) => s.isMirrorMode);
 
   // Load authentic martial artist sensei model (cache-busted after texture repair)
-  const gltf = useGLTF('/models/sensei.glb?v=15');
+  const gltf = useGLTF(SENSEI_MODEL_URL);
 
   // Clone scene and cache rest poses
   const clonedScene = useMemo(() => {
@@ -259,6 +284,7 @@ export const AvatarMartialArtist = () => {
             prevToeDirWorld: { left: leftToe, right: rightToe },
             prevPelvisDrop: finish.pelvisDrop,
             prevTorsoYawDeg: finish.torsoYawDeg,
+            prevHipShare: finish.hipShare,
             prevArms,
             window: 0.55,
             footTravel,
@@ -339,9 +365,9 @@ export const AvatarMartialArtist = () => {
     applyStudentPose(solver, poseInput);
     lastPoseInputRef.current = poseInput;
 
-    // The solver resets every bone to its bind pose, so clenched fists are
-    // applied afterwards, on top of the finished pose.
-    applyKukkiwonFists(bones);
+    // The solver resets every bone to its bind pose, so the technique's hand shape
+    // (fist, knifehand, palm, or spearhand) is applied on top of the finished pose.
+    applyKukkiwonHandShape(bones, step.handShape ?? 'fist');
   });
 
   return (
@@ -362,4 +388,4 @@ export const AvatarMartialArtist = () => {
 };
 
 // Preload sensei model
-useGLTF.preload('/models/sensei.glb?v=15');
+useGLTF.preload(SENSEI_MODEL_URL);

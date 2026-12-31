@@ -14,7 +14,7 @@ const MURAL_HEIGHT = 4.4;
 const MURAL_WIDTH = MURAL_HEIGHT * (886 / 1200);
 
 const WallMural = () => {
-  const texture = useTexture('/images/uma-dojo-wall.png');
+  const texture = useTexture(`${import.meta.env.BASE_URL}images/uma-dojo-wall.png`);
 
   useEffect(() => {
     texture.colorSpace = THREE.SRGBColorSpace;

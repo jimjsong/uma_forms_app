@@ -239,7 +239,10 @@ export function CharacterAudit({ onExit }: { onExit?: () => void }) {
   const [cameraFraming, setCameraFraming] = useState<CameraFramingPreset>('full');
   const [inspectionResult, setInspectionResult] = useState<RigInspectionResult | null>(null);
 
-  const modelPath = selectedModel === 'sensei' ? '/models/sensei.glb' : '/models/avatar.glb';
+  const modelPath =
+    selectedModel === 'sensei'
+      ? `${import.meta.env.BASE_URL}models/sensei.glb`
+      : `${import.meta.env.BASE_URL}models/avatar.glb`;
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-slate-950 font-sans text-slate-100 select-none flex">

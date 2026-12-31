@@ -163,12 +163,21 @@ describe('curriculum: every step poses the real rig without breaking it', () => 
     const { solver } = setup();
     for (const step of allSteps.filter((s) => s.actionType === 'kick')) {
       // End of the step: the kicking foot is back on the mat and the follow-up
-      // punch has landed.
+      // punch has landed (for double-punch & low-block-punch combos, the final
+      // strike lands with the opposite/reverse hand).
       applyStudentPose(solver, studentPoseInputForStep(step, 1));
       const input = studentPoseInputForStep(step, 1);
       expect(solver.worldPosition(`${cap(input.techniqueSide)}Foot`).y).toBeCloseTo(ANKLE_HEIGHT, 2);
-      const fist = bodyFrame(solver, solver.worldPosition(`${cap(input.techniqueSide)}Hand`));
-      expect(fist.forward).toBeGreaterThan(0.2);
+      const finishesOpposite =
+        step.techniqueId === 'front_kick_double_punch' ||
+        step.techniqueId === 'front_kick_low_block_punch';
+      const finishSide = finishesOpposite
+        ? input.techniqueSide === 'left'
+          ? 'right'
+          : 'left'
+        : input.techniqueSide;
+      const fist = bodyFrame(solver, solver.worldPosition(`${cap(finishSide)}Hand`));
+      expect(fist.forward, `${step.englishTitle} final ${finishSide} fist`).toBeGreaterThan(0.2);
     }
   });
 
@@ -256,6 +265,41 @@ describe('curriculum: every step poses the real rig without breaking it', () => 
       expect(inp.stanceLead, `taegeuk-2 step ${stepNum} stanceLead`).toBe(stanceLead);
       expect(inp.techniqueSide, `taegeuk-2 step ${stepNum} techniqueSide`).toBe(techniqueSide);
     }
+
+    // All 12 forms in the catalog (Kicho 1–3, Taegeuk 1–8, Koryo) are active and complete.
+    expect(FORMS_CATALOG).toHaveLength(12);
+    for (const form of FORMS_CATALOG) {
+      expect(form.steps.length, `${form.id} step count`).toBe(form.totalSteps);
+      expect(form.steps[0].stepNumber, `${form.id} starts at step 0`).toBe(0);
+    }
+    const kihapsOf = (id: string) =>
+      FORMS_CATALOG.find((f) => f.id === id)!.steps.filter((s) => s.kiahp).map((s) => s.stepNumber);
+    expect(kihapsOf('taegeuk-3')).toEqual([20]);
+
+    // Taegeuk Sam Jang (Official Kukkiwon 20 movements + Jumbi):
+    const taegeuk3 = FORMS_CATALOG.find((f) => f.id === 'taegeuk-3')!.steps;
+    expect(taegeuk3).toHaveLength(21);
+    expect(
+      taegeuk3.filter((s) => s.techniqueId === 'front_kick_double_punch').map((s) => s.stepNumber)
+    ).toEqual([2, 4, 14, 16]);
+    expect(
+      taegeuk3.filter((s) => s.techniqueId === 'knifehand_neck_strike').map((s) => s.stepNumber)
+    ).toEqual([5, 6]);
+    expect(
+      taegeuk3.filter((s) => s.techniqueId === 'knifehand_middle_block').map((s) => s.stepNumber)
+    ).toEqual([7, 9]);
+    expect(
+      taegeuk3.filter((s) => s.techniqueId === 'low_block_middle_punch').map((s) => s.stepNumber)
+    ).toEqual([17, 18]);
+    expect(
+      taegeuk3.filter((s) => s.techniqueId === 'front_kick_low_block_punch').map((s) => s.stepNumber)
+    ).toEqual([19, 20]);
+    expect(kihapsOf('taegeuk-4')).toEqual([20]);
+    expect(kihapsOf('taegeuk-5')).toEqual([20]);
+    expect(kihapsOf('taegeuk-6')).toEqual([13]);
+    expect(kihapsOf('taegeuk-7')).toEqual([25]);
+    expect(kihapsOf('taegeuk-8')).toEqual([3, 20]);
+    expect(kihapsOf('koryo')).toEqual([11, 30]);
 
     // Kicho Il Bu: Jumbi + 20 all-forward-stance movements, with Kihap on steps 8 & 16.
     expect(kicho1).toHaveLength(21);
@@ -353,6 +397,10 @@ describe('curriculum: poses survive the root group transform the app applies', (
 describe('curriculum: stance mapping', () => {
   it('maps every stance kind the data uses to something holdable', () => {
     const kinds = new Set(allSteps.map((step) => stanceKindForStep(step)));
-    expect([...kinds].every((k) => ['walking', 'front', 'back', 'horse', 'parallel'].includes(k))).toBe(true);
+    expect(
+      [...kinds].every((k) =>
+        ['walking', 'front', 'back', 'horse', 'tiger', 'closed', 'cross', 'parallel'].includes(k)
+      )
+    ).toBe(true);
   });
 });

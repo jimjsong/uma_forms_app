@@ -55,7 +55,7 @@ function EditorAvatar({
 }: {
   currentPose: Pose;
 }) {
-  const gltf = useGLTF('/models/sensei.glb');
+  const gltf = useGLTF(`${import.meta.env.BASE_URL}models/sensei.glb`);
 
   const clonedScene = useMemo(() => {
     return cloneModelWithIsolatedMaterials(gltf.scene);

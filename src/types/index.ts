@@ -6,24 +6,64 @@ export type TargetArea = 'low' | 'middle' | 'high';
 
 export type Side = 'left' | 'right';
 
-export type StanceId = 'walking' | 'front' | 'back' | 'horse' | 'tiger' | 'ready' | 'charyeot';
+export type HandShape = 'fist' | 'knifehand' | 'palm' | 'spearhand';
+
+export type StanceId =
+  | 'walking'
+  | 'front'
+  | 'back'
+  | 'horse'
+  | 'tiger'
+  | 'closed'
+  | 'cross'
+  | 'ready'
+  | 'charyeot';
 
 /**
  * Canonical technique identifiers shared across all forms (Kicho 1–3, Taegeuk 1–8,
  * and Black Belt forms). Every form step references one of these IDs so 3D pose
- * geometry, terminology, and coaching cues come from a single source of truth.
+ * geometry, terminology, hand shape, and coaching cues come from a single source of truth.
  */
 export type TechniqueId =
   | 'ready'
+  | 'bo_jumeok_ready'
   | 'low_block'
+  | 'low_block_middle_punch'
   | 'middle_outside_in_block'
   | 'middle_inside_out_block'
   | 'high_block'
+  | 'high_outer_block'
   | 'middle_punch'
   | 'high_punch'
   | 'middle_side_punch'
+  | 'double_middle_punch'
+  | 'double_upset_punch'
+  | 'uppercut_punch'
+  | 'knifehand_neck_strike'
+  | 'knifehand_middle_block'
+  | 'double_knifehand_middle_block'
+  | 'double_knifehand_low_block'
+  | 'spearhand_thrust'
+  | 'swallowform_neck_strike'
+  | 'backfist_strike'
+  | 'hammerfist_downward'
+  | 'elbow_strike'
+  | 'palm_block'
+  | 'low_wedge_block'
+  | 'middle_wedge_block'
+  | 'scissors_block'
+  | 'low_x_block'
+  | 'assisted_outer_block'
+  | 'arc_hand_strike'
   | 'front_kick_middle_punch'
-  | 'front_kick_high_punch';
+  | 'front_kick_high_punch'
+  | 'front_kick_double_punch'
+  | 'front_kick_low_block_punch'
+  | 'front_kick_backfist'
+  | 'front_kick_middle_block'
+  | 'side_kick_guard'
+  | 'roundhouse_kick_punch'
+  | 'knee_strike';
 
 /**
  * Per-step override of the shared stance geometry (see STANCES in
@@ -82,6 +122,8 @@ export interface PoomsaeStep {
   techniqueId?: TechniqueId;
   /** Canonical active limb side (independent of `stanceLead`, e.g. reverse punch or opposite-arm block). */
   techniqueSide?: Side;
+  /** Canonical hand shape for finger posing (defaults to clenched Kukkiwon fist). */
+  handShape?: HandShape;
 }
 
 export interface Poomsae {
