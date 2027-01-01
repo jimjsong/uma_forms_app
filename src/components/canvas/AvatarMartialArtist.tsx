@@ -15,55 +15,91 @@ import type { HandShape } from '../../types';
 // ══════════════════════════════════════════════════════════════════════════════
 // OFFICIAL KUKKIWON HAND SHAPES (바른 주먹 / 손날 / 바탕손 / 편손끝)
 // ══════════════════════════════════════════════════════════════════════════════
-function applyKukkiwonHandShape(bones: Map<string, THREE.Bone>, shape: HandShape = 'fist') {
-  ['Left', 'Right'].forEach((side) => {
+const SINGLE_OPEN_HAND_TECHNIQUES = new Set([
+  'knifehand_neck_strike',
+  'knifehand_middle_block',
+  'palm_block',
+  'arc_hand_strike',
+]);
+
+function applyKukkiwonHandShape(
+  bones: Map<string, THREE.Bone>,
+  leftShape: HandShape = 'fist',
+  rightShape: HandShape = leftShape
+) {
+  (['Left', 'Right'] as const).forEach((side) => {
     const isLeft = side === 'Left';
+    const shape = isLeft ? leftShape : rightShape;
 
     if (shape === 'knifehand' || shape === 'spearhand' || shape === 'palm') {
-      // Open martial arts hand: fingers extended straight together (gentle curve on palm),
-      // thumb tucked neatly across the side of the palm.
-      const flex = shape === 'palm' ? 0.18 : 0.08;
+      // Open martial arts hand (Sonnal): all four fingers adducted tightly
+      // together (eliminating the rest-pose finger splay) and the thumb held
+      // tightly along the outer side of the index knuckle (not folded into palm).
+      const s = isLeft ? 1 : -1;
+      const flex = shape === 'palm' ? 0.15 : 0.04;
+      const fingerAdduction: Record<string, number> = {
+        Index: -0.22,
+        Middle: -0.02,
+        Ring: 0.2,
+        Pinky: 0.36,
+      };
       ['Index', 'Middle', 'Ring', 'Pinky'].forEach((finger) => {
         const b1 = bones.get(`mixamorig${side}Hand${finger}1`);
         const b2 = bones.get(`mixamorig${side}Hand${finger}2`);
         const b3 = bones.get(`mixamorig${side}Hand${finger}3`);
-        if (b1) b1.rotateX(flex);
+        if (b1) {
+          b1.rotateZ(fingerAdduction[finger] * s);
+          b1.rotateX(flex);
+        }
         if (b2) b2.rotateX(flex * 0.6);
         if (b3) b3.rotateX(flex * 0.4);
       });
       const t1 = bones.get(`mixamorig${side}HandThumb1`);
       const t2 = bones.get(`mixamorig${side}HandThumb2`);
       const t3 = bones.get(`mixamorig${side}HandThumb3`);
-      if (t1) {
-        t1.rotateX(0.35);
-        t1.rotateY(isLeft ? 0.55 : -0.55);
-        t1.rotateZ(isLeft ? -0.7 : 0.7);
-      }
-      if (t2) t2.rotateX(0.45);
-      if (t3) t3.rotateX(0.45);
+      if (t1) t1.rotateZ(-0.5 * s);
+      if (t2) t2.rotateZ(-0.16 * s);
+      if (t3) t3.rotateZ(-0.1 * s);
       return;
     }
 
-    // Clenched Kukkiwon Fist (Barun Jumeok): 4 fingers rolled into palm, thumb locked across.
+    // Clenched Kukkiwon Fist (Barun Jumeok): 4 fingers adducted tightly together
+    // and rolled firmly into the palm, thumb pressed flush outside across index & middle.
+    const s = isLeft ? 1 : -1;
+    const fistAdduction: Record<string, number> = {
+      Index: -0.22,
+      Middle: -0.02,
+      Ring: 0.2,
+      Pinky: 0.36,
+    };
     ['Index', 'Middle', 'Ring', 'Pinky'].forEach((finger) => {
       const b1 = bones.get(`mixamorig${side}Hand${finger}1`);
       const b2 = bones.get(`mixamorig${side}Hand${finger}2`);
       const b3 = bones.get(`mixamorig${side}Hand${finger}3`);
-      if (b1) b1.rotateX(1.35); // 77° proximal knuckle flex
-      if (b2) b2.rotateX(1.52); // 87° PIP joint flex
-      if (b3) b3.rotateX(1.26); // 72° DIP joint flex into palm
+      if (b1) {
+        b1.rotateZ(fistAdduction[finger] * s);
+        b1.rotateX(1.52); // 87° tight proximal knuckle roll
+      }
+      if (b2) b2.rotateX(1.68); // 96° tight PIP joint roll
+      if (b3) b3.rotateX(1.4); // 80° tight DIP joint roll into palm
     });
 
     const t1 = bones.get(`mixamorig${side}HandThumb1`);
     const t2 = bones.get(`mixamorig${side}HandThumb2`);
     const t3 = bones.get(`mixamorig${side}HandThumb3`);
     if (t1) {
-      t1.rotateX(0.35);
-      t1.rotateY(isLeft ? 0.52 : -0.52);
-      t1.rotateZ(isLeft ? -1.05 : 1.05);
+      t1.rotateX(0.55);
+      t1.rotateY(0.3 * s);
+      t1.rotateZ(-0.66 * s);
     }
-    if (t2) t2.rotateX(0.52);
-    if (t3) t3.rotateX(1.05);
+    if (t2) {
+      t2.rotateX(0.4);
+      t2.rotateZ(-0.48 * s);
+    }
+    if (t3) {
+      t3.rotateX(0.4);
+      t3.rotateZ(-0.3 * s);
+    }
   });
 }
 
@@ -144,6 +180,15 @@ export const AvatarMartialArtist = () => {
    */
   const stepInRef = useRef<{ elapsedSec: number; durSec: number } | null>(null);
   const STEP_IN_BASE_SEC = 1.25;
+  const stepInDurationFor = (s: { techniqueId?: string }): number => {
+    if (s.techniqueId === 'front_kick_double_punch' || s.techniqueId === 'front_kick_low_block_punch') {
+      return 2.9;
+    }
+    if (s.techniqueId === 'low_block_middle_punch' || s.techniqueId === 'double_middle_punch') {
+      return 2.1;
+    }
+    return STEP_IN_BASE_SEC;
+  };
 
   /** Signed shortest-path yaw difference in degrees, matching lerpAngle. */
   const shortestYawDeltaDeg = (a: number, b: number): number => ((b - a + 540) % 360) - 180;
@@ -225,10 +270,11 @@ export const AvatarMartialArtist = () => {
         state.setProgress(nextP);
       }
     } else if (prevStepIndexRef.current >= 0 && prevStepIndexRef.current !== stepIndex) {
-      // User clicked Next / Prev / Step scrubber while paused: glide smoothly.
+      // User clicked Next / Prev / Step scrubber while paused: glide smoothly
+      // with extra duration on multi-technique combos so every punch/block reads clearly.
       stepInRef.current = {
         elapsedSec: 0,
-        durSec: STEP_IN_BASE_SEC / Math.max(0.25, speed),
+        durSec: stepInDurationFor(step) / Math.max(0.25, speed),
       };
       pLive = 0;
     } else if (stepInRef.current) {
@@ -269,15 +315,21 @@ export const AvatarMartialArtist = () => {
               ? step.turnDeltaDeg
               : shortestYawDeltaDeg(prevYawDeg, step.bodyRotationY);
           const footTravel = footTravelForStep(prevStep, step);
-          // For >180° turns (e.g. Kicho Il Bu 270° turns), orbit the sweeping
-          // back foot and pelvis smoothly around the anchored front pivot foot.
+          // For >=180° turns (180° back-pivots and 270° turns), orbit the sweeping
+          // stepping foot and pelvis smoothly around the anchored pivot foot so the
+          // feet never cut through each other or hit an antipodal 180° slerp flip.
           const orbitPivot =
-            Math.abs(rawTurnDeg) > 180
+            Math.abs(rawTurnDeg) >= 175
               ? {
                   pivotWorld: (footTravel.right === 'pivot' ? rightAnkle : leftAnkle).clone(),
                   turnSign: (rawTurnDeg >= 0 ? 1 : -1) as 1 | -1,
                 }
               : undefined;
+
+          const isComboKickStep =
+            step.techniqueId === 'front_kick_double_punch' ||
+            step.techniqueId === 'front_kick_low_block_punch';
+          const needsEarlyChamber = isComboKickStep || step.techniqueId === 'knifehand_neck_strike';
 
           entryRef.current = {
             prevAnkleWorld: { left: leftAnkle, right: rightAnkle },
@@ -286,7 +338,7 @@ export const AvatarMartialArtist = () => {
             prevTorsoYawDeg: finish.torsoYawDeg,
             prevHipShare: finish.hipShare,
             prevArms,
-            window: 0.55,
+            window: needsEarlyChamber ? 0.36 : 0.55,
             footTravel,
             facingDeltaDeg: Math.sign(rawTurnDeg) * Math.min(90, Math.abs(rawTurnDeg)),
             targetRoot: new THREE.Matrix4()
@@ -365,9 +417,19 @@ export const AvatarMartialArtist = () => {
     applyStudentPose(solver, poseInput);
     lastPoseInputRef.current = poseInput;
 
-    // The solver resets every bone to its bind pose, so the technique's hand shape
+    // The solver resets every bone to its bind pose, so each hand's shape
     // (fist, knifehand, palm, or spearhand) is applied on top of the finished pose.
-    applyKukkiwonHandShape(bones, step.handShape ?? 'fist');
+    // For single open-hand strikes/blocks, the reaction hand chambered at the ribs stays a clenched fist.
+    const baseShape: HandShape = step.handShape ?? 'fist';
+    const isSingleOpen =
+      baseShape !== 'fist' &&
+      step.techniqueId !== undefined &&
+      SINGLE_OPEN_HAND_TECHNIQUES.has(step.techniqueId);
+    const leftShape: HandShape =
+      isSingleOpen && poseInput.techniqueSide === 'right' ? 'fist' : baseShape;
+    const rightShape: HandShape =
+      isSingleOpen && poseInput.techniqueSide === 'left' ? 'fist' : baseShape;
+    applyKukkiwonHandShape(bones, leftShape, rightShape);
   });
 
   return (

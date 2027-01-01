@@ -229,8 +229,8 @@ const STANCES: Record<StanceKind, StanceGeometry> = {
     leadX: 0.23,
     rearX: 0.23,
     pelvisDrop: 0,
-    leadToeOutDeg: 5,
-    rearToeOutDeg: 5,
+    leadToeOutDeg: 0,
+    rearToeOutDeg: 0,
     torsoYawDeg: 0,
   },
   walking: {
@@ -239,8 +239,8 @@ const STANCES: Record<StanceKind, StanceGeometry> = {
     leadX: 0.1,
     rearX: 0.13,
     pelvisDrop: 0.05,
-    leadToeOutDeg: 6,
-    rearToeOutDeg: 28,
+    leadToeOutDeg: 0,
+    rearToeOutDeg: 0,
     torsoYawDeg: 8,
   },
   front: {
@@ -646,7 +646,7 @@ function ribGuard(side: TechniqueSide): ArmTarget {
 function readyArm(side: TechniqueSide): ArmTarget {
   const s = sideSign(side);
   return {
-    wrist: [0.17 * s, 1.01, 0.19],
+    wrist: [0.118 * s, 1.035, 0.196],
     pole: [0.55 * s, -0.6, 0.25],
     rollUp: [0, 1, 0], // back of hands facing forward, palms toward the abdomen
   };
@@ -726,6 +726,31 @@ function middleInsideOutBlockFinish(side: TechniqueSide, pelvisDrop = 0.05): Arm
   };
 }
 
+/**
+ * Hansonnal / Sonnal Bakkat-makgi (한손날/손날 바깥막기): outer knifehand middle
+ * block with the palm facing AWAY (+Z) from the practitioner and zero forced
+ * wrist twist (~1° local wrist roll), rotating smoothly ~45° from chamber.
+ */
+function knifehandMiddleBlockChamber(side: TechniqueSide, pelvisDrop = 0.05): ArmTarget {
+  const s = sideSign(side);
+  const dropOffset = pelvisDrop - 0.05;
+  return {
+    wrist: [-0.02 * s, 1.16 - dropOffset, 0.27],
+    pole: [0.5 * s, -0.75, 0.4],
+    rollUp: [0.35 * s, 0.45, 0.82],
+  };
+}
+
+function knifehandMiddleBlockFinish(side: TechniqueSide, pelvisDrop = 0.05): ArmTarget {
+  const s = sideSign(side);
+  const dropOffset = pelvisDrop - 0.05;
+  return {
+    wrist: [0.18 * s, 1.37 - dropOffset, 0.42],
+    pole: [0.08 * s, -0.92, 0.38],
+    rollUp: [0, 0, -1],
+  };
+}
+
 /** Sparring-style guard used while the kicking leg is off the floor. */
 function guardArm(side: TechniqueSide): ArmTarget {
   const s = sideSign(side);
@@ -789,23 +814,26 @@ function highOuterBlockFinish(side: TechniqueSide, pelvisDrop = 0.05): ArmTarget
   };
 }
 
-/** Knifehand inward neck strike (Sonnal An-chigi): chambers outside at shoulder height and whips inward to neck height, palm up. */
+/** Knifehand inward neck strike (Sonnal An-chigi): chambers naturally out to the side (~93° elbow bend, zero forearm flip) and hooks around horizontally to neck height, palm up. */
 function knifehandStrikeChamber(side: TechniqueSide, pelvisDrop = 0.05): ArmTarget {
   const s = sideSign(side);
   const dropOffset = pelvisDrop - 0.05;
   return {
-    wrist: [0.32 * s, 1.42 - dropOffset, 0.08],
-    pole: [0.75 * s, -0.25, -0.45],
-    rollUp: [0, -0.4, 0.9],
+    wrist: [0.46 * s, 1.39 - dropOffset, 0.08],
+    pole: [0.45 * s, -0.82, -0.35],
+    rollUp: [0.65 * s, -0.72, -0.24],
   };
 }
 
 function knifehandStrikeFinish(side: TechniqueSide, pelvisDrop = 0.05): ArmTarget {
   const s = sideSign(side);
   const dropOffset = pelvisDrop - 0.05;
+  // Slightly off-center neck-height knifehand finish with a downward-pointing
+  // elbow pole so the arm forms a clean, gentle V-shape (~108°–115°) from the
+  // side without twisting/crinkling the forearm sleeve.
   return {
-    wrist: [-0.02 * s, 1.38 - dropOffset, 0.28],
-    pole: [0.65 * s, -0.7, 0.2],
+    wrist: [0.085 * s, 1.36 - dropOffset, 0.28],
+    pole: [0.28 * s, -0.94, 0.18],
     rollUp: [0, -1, 0],
   };
 }
@@ -1016,9 +1044,16 @@ export function blockTargets(
     };
   }
   if (
-    techniqueId === 'middle_inside_out_block' ||
     techniqueId === 'knifehand_middle_block' ||
-    techniqueId === 'double_knifehand_middle_block' ||
+    techniqueId === 'double_knifehand_middle_block'
+  ) {
+    return {
+      chamber: knifehandMiddleBlockChamber(side, pelvisDrop),
+      finish: knifehandMiddleBlockFinish(side, pelvisDrop),
+    };
+  }
+  if (
+    techniqueId === 'middle_inside_out_block' ||
     techniqueId === 'assisted_outer_block'
   ) {
     return {
@@ -1074,9 +1109,16 @@ function legReach(ankle: Vec3, hip: THREE.Vector3, toe: Vec3): LegReach {
 }
 
 function slerpVec(a: THREE.Vector3, b: THREE.Vector3, t: number): THREE.Vector3 {
-  const angle = Math.acos(THREE.MathUtils.clamp(a.dot(b), -1, 1));
+  const dot = THREE.MathUtils.clamp(a.dot(b), -1, 1);
+  const angle = Math.acos(dot);
   if (angle < 1e-5) return a.clone();
   const sin = Math.sin(angle);
+  if (sin < 1e-4) {
+    // Antipodal (~180°) vectors: rotate smoothly around UP (or fallback axis)
+    // instead of dividing by ~0 and snapping instantaneously at t = 0.5.
+    const axis = Math.abs(a.dot(UP)) < 0.9 ? UP : new THREE.Vector3(1, 0, 0);
+    return a.clone().applyAxisAngle(axis, Math.PI * t).normalize();
+  }
   return a
     .clone()
     .multiplyScalar(Math.sin((1 - t) * angle) / sin)
@@ -1108,18 +1150,19 @@ export function kickFootTarget(
     .applyAxisAngle(UP, THREE.MathUtils.degToRad(stance.leadToeOutDeg) * s)
     .normalize();
   const rest = legReach([stance.leadX * s, ANKLE_HEIGHT, stance.leadZ], hip, [flatToe.x, flatToe.y, flatToe.z]);
-  // Textbook Ap-Chagi chamber: knee raised cleanly above hip height, shin tucked
-  // underneath, expressed relative to the live upright kicking hip position.
+  // Textbook Ap-Chagi chamber: knee raised cleanly above hip/belt height, shin
+  // tucked underneath, expressed relative to the live upright kicking hip.
   const chamber = legReach(
-    [0.09 * s + hipsShift[0], 0.56, 0.28 + hipsShift[2]],
+    [0.09 * s + hipsShift[0], 0.66, 0.3 + hipsShift[2]],
     hip,
     [0, -0.65, 0.76]
   );
-  // Crisp chest-height snap extension (~160° knee angle, toes straight along target line).
+  // Crisp solar-plexus snap extension (~156° knee angle, ankle plantarflexed
+  // to project the ball of the foot / Apchuk straight into the target at ~1.19 m).
   const impact = legReach(
-    [0.09 * s + hipsShift[0], 0.96, 0.65 + hipsShift[2]],
+    [0.09 * s + hipsShift[0], 1.13, 0.6 + hipsShift[2]],
     hip,
-    [0, 0.15, 0.99]
+    [0, 0.28, 0.96]
   );
 
   const mix = (a: LegReach, b: LegReach, t: number): LegReach => ({
@@ -1130,18 +1173,19 @@ export function kickFootTarget(
 
   if (comboFollowUp) {
     // Combo kicks (Front Kick + Double Punch or Front Kick + Low Block + Punch):
-    // hold crisp impact through p=0.62, re-chamber and plant smoothly by p=0.86
-    // so both follow-up hand techniques execute cleanly without velocity spikes.
+    // finish the upright solar-plexus kick and Forward Stance landing by p=0.70
+    // so the follow-up punches / block-punch have a full 38% window with a
+    // distinct, easily visible beat between technique #1 and technique #2.
     let phase: LegReach;
-    if (p < 0.22) phase = mix(rest, chamber, smoothstep(p / 0.22));
-    else if (p < 0.32) phase = chamber;
-    else if (p < 0.52) phase = mix(chamber, impact, smoothstep((p - 0.32) / 0.2));
-    else if (p < 0.62) phase = impact;
-    else if (p < 0.74) phase = mix(impact, chamber, smoothstep((p - 0.62) / 0.12));
-    else if (p < 0.86) phase = mix(chamber, rest, smoothstep((p - 0.74) / 0.12));
+    if (p < 0.18) phase = mix(rest, chamber, smoothstep(p / 0.18));
+    else if (p < 0.22) phase = chamber;
+    else if (p < 0.36) phase = mix(chamber, impact, smoothstep((p - 0.22) / 0.14));
+    else if (p < 0.44) phase = impact;
+    else if (p < 0.56) phase = mix(impact, chamber, smoothstep((p - 0.44) / 0.12));
+    else if (p < 0.7) phase = mix(chamber, rest, smoothstep((p - 0.56) / 0.14));
     else phase = rest;
 
-    if (p >= 0.86) {
+    if (p >= 0.7) {
       return { ankle: [stance.leadX * s, ANKLE_HEIGHT, stance.leadZ], toe: [flatToe.x, flatToe.y, flatToe.z] };
     }
     const ankle = hip.clone().addScaledVector(phase.dir, phase.reach);
@@ -1221,8 +1265,8 @@ function torsoYawFor(input: StudentPoseInput, p: number, s: number): number {
   if (input.actionType === 'punch') return -s * (10 + 21 * powerCurve(p, 0.55));
   if (input.techniqueId === 'low_block_middle_punch') {
     const baseYaw = stance.torsoYawDeg * s;
-    if (p < 0.54) return baseYaw;
-    const m2 = powerCurve((p - 0.54) / 0.46, 0.35);
+    if (p < 0.55) return baseYaw;
+    const m2 = smoothstep(clamp01((p - 0.55) / 0.41));
     // Drive the opposite (reverse-punching) shoulder forward cleanly.
     const punchYaw = s * 22;
     return baseYaw + (punchYaw - baseYaw) * m2;
@@ -1233,11 +1277,17 @@ function torsoYawFor(input: StudentPoseInput, p: number, s: number): number {
       const landMix = smoothstep(clamp01((p - 0.72) / 0.22));
       return (6 + (stance.torsoYawDeg - 6) * landMix) * s;
     }
-    if (input.techniqueId === 'front_kick_low_block_punch' && p >= 0.83) {
-      const m2 = smoothstep((p - 0.83) / 0.17);
+    if (input.techniqueId === 'front_kick_low_block_punch' && p >= 0.81) {
+      const m2 = smoothstep(clamp01((p - 0.81) / 0.17));
       return (6 + 16 * m2) * s;
     }
     return 6 * s;
+  }
+  if (input.techniqueId === 'knifehand_neck_strike') {
+    // Open shoulder slightly toward the side chamber (0..0.38), then whip inward
+    // into the horizontal hook knifehand strike (0.38..0.90).
+    const h = p < 0.38 ? 0 : smoothstep(clamp01((p - 0.38) / 0.52));
+    return (10 - 18 * h) * s;
   }
   // Outside-to-inside middle block (Momtong An-makgi): drive the blocking
   // shoulder slightly forward as the reaction fist pulls back to the hip.
@@ -1263,13 +1313,14 @@ function kickUprightWeight(input: StudentPoseInput, p: number): number {
   const isCombo =
     input.techniqueId === 'front_kick_double_punch' ||
     input.techniqueId === 'front_kick_low_block_punch';
-  const riseEnd = isCombo ? 0.22 : 0.26;
-  const landEnd = isCombo ? 0.86 : 0.9;
+  const riseEnd = isCombo ? 0.18 : 0.26;
+  const peakEnd = isCombo ? 0.44 : 0.62;
+  const landEnd = isCombo ? 0.7 : 0.9;
   if (p <= 0) return 0;
   if (p < riseEnd) return smoothstep(p / riseEnd);
-  if (p <= 0.62) return 1;
+  if (p <= peakEnd) return 1;
   if (p >= landEnd) return 0;
-  return 1 - smoothstep((p - 0.62) / (landEnd - 0.62));
+  return 1 - smoothstep((p - peakEnd) / (landEnd - peakEnd));
 }
 
 /**
@@ -1371,7 +1422,7 @@ export function applyStudentPose(solver: PoseSolver, input: StudentPoseInput): v
   if (isKick) {
     // Counterbalance: gentle upright counterbalance while the kicking leg is airborne,
     // returning vertical as the foot lands so step boundaries stay seamless.
-    const leanEnd = isComboKick ? 0.86 : KICK_PUNCH_START;
+    const leanEnd = isComboKick ? 0.7 : KICK_PUNCH_START;
     const leanWeight = p < leanEnd ? Math.sin(Math.PI * clamp01(p / leanEnd)) : 0;
     if (leanWeight > 1e-4) {
       solver.rotateAboutWorldAxis('Hips', dirToWorld([1, 0, 0]), THREE.MathUtils.degToRad(-4 * leanWeight));
@@ -1419,7 +1470,7 @@ export function applyStudentPose(solver: PoseSolver, input: StudentPoseInput): v
       // time the high-knee chamber arrives (p = 0.26) so the foot never drags
       // behind the body during the snap extension.
       const blendT = !planted
-        ? smoothstep(clamp01(p / Math.min(entry.window, 0.26)))
+        ? smoothstep(clamp01(p / Math.min(entry.window, isComboKick ? 0.18 : 0.26)))
         : u;
       const from = entry.prevAnkleWorld[footSide];
       const blended =
@@ -1433,9 +1484,14 @@ export function applyStudentPose(solver: PoseSolver, input: StudentPoseInput): v
       }
       ankle = blended;
     }
+    // Compensate for sensei.glb's slightly toed-out sculpted bare foot mesh on
+    // parallel stances (Jumbi ready & walking) by kicking the heels outward ~8°
+    // so the visual feet align dead-parallel with each other and mat footprints.
+    const visualToeOutDeg =
+      input.stanceKind === 'walking' || input.stanceKind === 'parallel' ? toeOutDeg - 8 : toeOutDeg;
     const toeOffset = FLAT_FOOT_OFFSET.clone().applyAxisAngle(
       UP,
-      THREE.MathUtils.degToRad(toeOutDeg) * (footSide === 'left' ? 1 : -1)
+      THREE.MathUtils.degToRad(visualToeOutDeg) * (footSide === 'left' ? 1 : -1)
     );
     let toeDirWorld = dirToWorld(toeOffset);
     if (entry && u < 1) {
@@ -1485,6 +1541,29 @@ export function applyStudentPose(solver: PoseSolver, input: StudentPoseInput): v
     const kicking = solver.worldPosition(`${boneSide(side)}Foot`, new THREE.Vector3());
     solver.aimChildAt(`${boneSide(side)}Foot`, kicking.clone().addScaledVector(dirToWorld(foot.toe), FOOT_LENGTH));
     solver.alignRoll(`${boneSide(side)}Foot`, UP);
+    if (input.techniqueId !== 'knee_strike') {
+      // Apchuk (앞축): pull toes sharply back toward the shin (+62° dorsiflexion on
+      // ToeBase) during chamber-through-impact so the ball of the foot projects
+      // forward as the striking surface, then flatten cleanly before landing.
+      const [pullStart, pullFull, releaseStart, releaseEnd] = isComboKick
+        ? [0.1, 0.28, 0.48, 0.66]
+        : [0.18, 0.38, 0.64, 0.84];
+      const toePullWeight =
+        p <= pullStart || p >= releaseEnd
+          ? 0
+          : p < pullFull
+            ? smoothstep((p - pullStart) / (pullFull - pullStart))
+            : p <= releaseStart
+              ? 1
+              : 1 - smoothstep((p - releaseStart) / (releaseEnd - releaseStart));
+      if (toePullWeight > 1e-4) {
+        solver.rotateAboutWorldAxis(
+          `${boneSide(side)}ToeBase`,
+          dirToWorld([-1, 0, 0]),
+          THREE.MathUtils.degToRad(62 * toePullWeight)
+        );
+      }
+    }
     plantFoot(supportSideFoot, stance.rearX, stance.rearZ, stance.rearToeOutDeg);
   } else {
     plantFoot(lead, stance.leadX, stance.leadZ, stance.leadToeOutDeg);
@@ -1576,9 +1655,25 @@ export function armTargetsAt(input: StudentPoseInput, progress: number): ArmTarg
     const mix = powerCurve(p, 0.5, 0.25);
     const tid = input.techniqueId;
     if (tid === 'knifehand_neck_strike') {
+      // Chamber back to the side through p=0.38, then whip around horizontally
+      // in an outside-to-inside hook-punch arc (bowing outward +X and forward +Z)
+      // while the reaction hand pulls back to the ribs.
+      const chamber = knifehandStrikeChamber(side, pelvisDrop);
+      const finish = knifehandStrikeFinish(side, pelvisDrop);
+      const h = p < 0.38 ? 0 : smoothstep(clamp01((p - 0.38) / 0.52));
+      const straight = lerpArm(chamber, finish, h, side);
+      const arc = Math.sin(Math.PI * h);
+      const hookArm: ArmTarget = {
+        ...straight,
+        wrist: [
+          straight.wrist[0] + 0.07 * sideSign(side) * arc,
+          straight.wrist[1],
+          straight.wrist[2] + 0.12 * arc,
+        ],
+      };
       return pack(
-        sweepArm(knifehandStrikeChamber(side, pelvisDrop), knifehandStrikeFinish(side, pelvisDrop), mix, side, 0.08),
-        lerpArm(pullIn(offSide, pelvisDrop), hipChamber(offSide, pelvisDrop, sideTorsoYawDeg), mix, offSide)
+        hookArm,
+        lerpArm(pullIn(offSide, pelvisDrop), hipChamber(offSide, pelvisDrop, sideTorsoYawDeg), h, offSide)
       );
     }
     if (tid === 'swallowform_neck_strike') {
@@ -1679,16 +1774,19 @@ export function armTargetsAt(input: StudentPoseInput, progress: number): ArmTarg
     const mix = powerCurve(p, 0.5, 0.3);
 
     if (tid === 'low_block_middle_punch') {
-      // Official Kukkiwon Taegeuk 3 Jang Steps 17 & 18: crisp Low Block (0..0.54)
-      // followed immediately in stance by opposite-arm Middle Reverse Punch (0.54..1).
-      if (p < 0.54) {
-        const m1 = powerCurve(p / 0.54, 0.45, 0.3);
+      // Official Kukkiwon Taegeuk 3 Jang Steps 17 & 18: crisp Low Block (0..0.42),
+      // clear hold beat (0.42..0.55), then opposite-arm Middle Reverse Punch (0.55..0.96).
+      if (p < 0.42) {
+        const m1 = powerCurve(p / 0.42, 0.45, 0.3);
         return pack(
           sweepArm(lowBlockChamber(side), lowBlockFinish(side), m1, side, 0.16),
           lerpArm(crossHip(offSide), ribGuard(offSide), m1, offSide)
         );
       }
-      const m2 = powerCurve((p - 0.54) / 0.46, 0.35);
+      if (p < 0.55) {
+        return pack(lowBlockFinish(side), ribGuard(offSide));
+      }
+      const m2 = smoothstep(clamp01((p - 0.55) / 0.41));
       return pack(
         lerpArm(lowBlockFinish(side), hipChamber(side, pelvisDrop, sideTorsoYawDeg), m2, side),
         lerpArm(ribGuard(offSide), punchFinish(offSide, 'middle', input.stanceKind), m2, offSide)
@@ -1745,19 +1843,40 @@ export function armTargetsAt(input: StudentPoseInput, progress: number): ArmTarg
 
   if (input.actionType === 'kick') {
     if (input.techniqueId === 'front_kick_double_punch') {
-      // Official Kukkiwon Taegeuk 3 Jang Steps 2, 4, 14, 16: Front Snap Kick, land
-      // into Forward Stance, then fire a rapid 1–2 double middle punch (side -> offSide).
-      if (p < 0.64) {
+      // Official Kukkiwon Taegeuk 3 Jang Steps 2, 4, 14, 16:
+      //   0.00..0.44: Both hands in guard during the upright solar-plexus Front Snap Kick
+      //   0.44..0.56: Kicking-side fist (Punch #1) chambers back to the hip while off-hand stays forward
+      //   0.56..0.60: Visible chamber beat at the hip as the kicking leg drops to land
+      //   0.60..0.77: Punch #1 drives forward FROM the hip chamber while off-hand pulls back to its hip chamber
+      //   0.77..0.83: Distinct hold beat so Punch #1 is clearly visible
+      //   0.83..1.00: Punch #2 drives forward FROM the opposite hip chamber while Punch #1 retracts to the hip
+      if (p < 0.44) {
         return pack(guardArm(side), guardArm(offSide));
       }
-      if (p < 0.82) {
-        const m1 = smoothstep((p - 0.64) / 0.18);
+      if (p < 0.56) {
+        const cMix = smoothstep((p - 0.44) / 0.12);
         return pack(
-          lerpArm(guardArm(side), punchFinish(side, 'middle', input.stanceKind), m1, side),
+          lerpArm(guardArm(side), hipChamber(side, pelvisDrop), cMix, side),
+          guardArm(offSide)
+        );
+      }
+      if (p < 0.6) {
+        return pack(hipChamber(side, pelvisDrop), guardArm(offSide));
+      }
+      if (p < 0.77) {
+        const m1 = smoothstep((p - 0.6) / 0.17);
+        return pack(
+          lerpArm(hipChamber(side, pelvisDrop), punchFinish(side, 'middle', input.stanceKind), m1, side),
           lerpArm(guardArm(offSide), hipChamber(offSide, pelvisDrop), m1, offSide)
         );
       }
-      const m2 = smoothstep((p - 0.82) / 0.18);
+      if (p < 0.83) {
+        return pack(
+          punchFinish(side, 'middle', input.stanceKind),
+          hipChamber(offSide, pelvisDrop)
+        );
+      }
+      const m2 = smoothstep(clamp01((p - 0.83) / 0.17));
       return pack(
         lerpArm(punchFinish(side, 'middle', input.stanceKind), hipChamber(side, pelvisDrop), m2, side),
         lerpArm(hipChamber(offSide, pelvisDrop), punchFinish(offSide, 'middle', input.stanceKind), m2, offSide)
@@ -1766,26 +1885,30 @@ export function armTargetsAt(input: StudentPoseInput, progress: number): ArmTarg
 
     if (input.techniqueId === 'front_kick_low_block_punch') {
       // Official Kukkiwon Taegeuk 3 Jang Steps 19 & 20: Front Snap Kick, fold arm
-      // into low-block chamber while re-chambering the leg (0.52..0.66), snap Low
-      // Block on landing (0.66..0.83), then fire Middle Reverse Punch (0.83..1).
-      if (p < 0.52) {
+      // into low-block chamber while re-chambering the leg (0.42..0.56), snap Low
+      // Block on landing (0.56..0.70), hold Low Block clearly (0.70..0.81), then
+      // fire Middle Reverse Punch (0.81..0.98).
+      if (p < 0.42) {
         return pack(guardArm(side), guardArm(offSide));
       }
-      if (p < 0.66) {
-        const cMix = smoothstep((p - 0.52) / 0.14);
+      if (p < 0.56) {
+        const cMix = smoothstep((p - 0.42) / 0.14);
         return pack(
           lerpArm(guardArm(side), lowBlockChamber(side), cMix, side),
           lerpArm(guardArm(offSide), crossHip(offSide), cMix, offSide)
         );
       }
-      if (p < 0.83) {
-        const bMix = smoothstep((p - 0.66) / 0.17);
+      if (p < 0.7) {
+        const bMix = smoothstep((p - 0.56) / 0.14);
         return pack(
           sweepArm(lowBlockChamber(side), lowBlockFinish(side), bMix, side, 0.16),
           lerpArm(crossHip(offSide), ribGuard(offSide), bMix, offSide)
         );
       }
-      const pMix = smoothstep((p - 0.83) / 0.17);
+      if (p < 0.81) {
+        return pack(lowBlockFinish(side), ribGuard(offSide));
+      }
+      const pMix = smoothstep(clamp01((p - 0.81) / 0.17));
       return pack(
         lerpArm(lowBlockFinish(side), hipChamber(side, pelvisDrop), pMix, side),
         lerpArm(ribGuard(offSide), punchFinish(offSide, 'middle', input.stanceKind), pMix, offSide)
@@ -1976,6 +2099,12 @@ function applyArms(
     // pronation/supination onto the wrist so the elbow sleeve never collapses
     // into a 180° linear-blend-skinning pinch.
     solver.alignRoll(lower, roll, Math.PI * 0.5);
+
+    // In Jumbi ready stance, bend the wrists slightly outward (~26°) so both
+    // fists sit squared straight ahead with knuckles horizontal to the floor.
+    if (input.actionType === 'ready' && input.techniqueId !== 'bo_jumeok_ready') {
+      solver.rotateAboutWorldAxis(hand, UP, THREE.MathUtils.degToRad(26 * sideSign(armSide)));
+    }
   };
 
   const current = armTargetsAt(input, p);

@@ -88,10 +88,20 @@ describe('ready stance (jumbi)', () => {
       // the fist hangs below the shoulder by most of the arm, near full reach
       expect(arm.y - hand.y).toBeGreaterThan(0.28);
       expect(arm.distanceTo(hand) / armLength).toBeGreaterThan(0.93);
-      // in front of the body, below chest height, inside the shoulder line
-      expect(hand.z).toBeGreaterThan(0.10);
+      // about a fist distance in front of the abdomen, below chest height, inside the shoulder line
+      expect(hand.z).toBeGreaterThan(0.18);
       expect(hand.y).toBeLessThan(1.15);
       expect(Math.abs(hand.x)).toBeLessThan(Math.abs(arm.x));
+    }
+    // Knuckles squared straight forward and horizontal with the floor.
+    for (const side of ['Left', 'Right'] as const) {
+      const idx = solver.worldPosition(`${side}HandIndex1`, new THREE.Vector3());
+      const pky = solver.worldPosition(`${side}HandPinky1`, new THREE.Vector3());
+      const k = pky.sub(idx);
+      const yawDeg = Math.abs(THREE.MathUtils.radToDeg(Math.atan2(k.z, Math.abs(k.x))));
+      const tiltDeg = Math.abs(THREE.MathUtils.radToDeg(Math.atan2(k.y, Math.hypot(k.x, k.z))));
+      expect(yawDeg).toBeLessThan(8);
+      expect(tiltDeg).toBeLessThan(6);
     }
     // symmetric
     expect(Math.abs(m.lHand.y - m.rHand.y)).toBeLessThan(0.005);

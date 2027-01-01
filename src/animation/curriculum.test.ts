@@ -115,7 +115,10 @@ describe('curriculum: every step poses the real rig without breaking it', () => 
 
     const { solver } = setup();
     for (const step of kicks) {
-      const input = studentPoseInputForStep(step, 0.62); // snap
+      const isCombo =
+        step.techniqueId === 'front_kick_double_punch' ||
+        step.techniqueId === 'front_kick_low_block_punch';
+      const input = studentPoseInputForStep(step, isCombo ? 0.4 : 0.62); // snap peak
       applyStudentPose(solver, input);
       const kicking = input.techniqueSide === 'left' ? 'Left' : 'Right';
       const ankle = bodyFrame(solver, solver.worldPosition(`${kicking}Foot`));

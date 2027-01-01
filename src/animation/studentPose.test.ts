@@ -60,7 +60,7 @@ describe('student poses: stances stand on the floor, the right way round', () =>
     expect(rear.height).toBeCloseTo(ANKLE_HEIGHT, 2);
   });
 
-  it('turns the rear foot out and leaves the lead foot facing forward', () => {
+  it('keeps both walking-stance feet parallel and facing straight forward', () => {
     const { solver } = setup();
     applyStudentPose(solver, pose({ stanceKind: 'walking', stanceLead: 'left' }));
 
@@ -68,12 +68,13 @@ describe('student poses: stances stand on the floor, the right way round', () =>
       const ankle = solver.worldPosition(`${foot}Foot`);
       const toe = solver.worldPosition(`${foot}ToeBase`);
       const direction = toe.clone().sub(ankle).normalize();
-      // Positive => toes point toward the practitioner's right (out, for the rear foot).
       return bodyFrame(solver, ankle.clone().add(direction)).lateral - bodyFrame(solver, ankle).lateral;
     };
 
-    expect(Math.abs(toeOut('Left'))).toBeLessThan(0.15); // lead foot points down the line
-    expect(toeOut('Right')).toBeGreaterThan(0.15); // rear (right) foot turned out (toward its own side)
+    expect(Math.abs(toeOut('Left'))).toBeLessThan(0.22); // lead foot parallel (includes 8° mesh heel-out calibration)
+    expect(Math.abs(toeOut('Right'))).toBeLessThan(0.22); // rear foot parallel (includes 8° mesh heel-out calibration)
+    expect(toeOut('Left')).toBeGreaterThanOrEqual(-0.01); // never splayed outward
+    expect(toeOut('Right')).toBeLessThanOrEqual(0.01); // never splayed outward
   });
 
   it('sinks the pelvis in a front stance and keeps both feet planted', () => {
@@ -475,13 +476,161 @@ describe('student poses: the front kick goes forwards, not backwards', () => {
       return { fwdTiltDeg, hipsY: solver.worldPosition('Hips').y };
     };
 
-    const midKick = measureAt(0.55);
+    const midKick = measureAt(0.4);
     const landed = measureAt(1.0);
     // Upright standing leg during kick (< 10° forward tilt), not leaning 45° forward.
     expect(midKick.fwdTiltDeg).toBeLessThan(10);
     // Clearly taller during kick than after dropping into the deep Forward Stance.
     expect(midKick.hipsY).toBeGreaterThan(landed.hipsY + 0.12);
     expect(landed.fwdTiltDeg).toBeGreaterThan(35);
+
+    // Apchuk (ball of foot) emphasized at impact: toes pulled cleanly up/back so
+    // the ball of the foot (RightToeBase) projects farther forward than the toe tips.
+    applyStudentPose(
+      solver,
+      pose({
+        actionType: 'kick',
+        techniqueId: 'front_kick_double_punch',
+        stanceKind: 'front',
+        techniqueSide: 'right',
+        stanceLead: 'right',
+        progress: 0.4,
+      })
+    );
+    const ballOfFoot = bodyFrame(solver, solver.worldPosition('RightToeBase'));
+    const toeTip = bodyFrame(solver, solver.worldPosition('RightToe_End'));
+    expect(ballOfFoot.forward).toBeGreaterThan(toeTip.forward + 0.015);
+    expect(toeTip.height).toBeGreaterThan(ballOfFoot.height + 0.05);
+
+    // Pre-punch chamber (p=0.58): Right fist chambers back to the hip while Left hand stays forward,
+    // then Punch #1 fires from the hip (p=0.80) while Left chambers, then Punch #2 fires (p=1.00).
+    applyStudentPose(
+      solver,
+      pose({
+        actionType: 'kick',
+        techniqueId: 'front_kick_double_punch',
+        stanceKind: 'front',
+        techniqueSide: 'right',
+        stanceLead: 'right',
+        progress: 0.58,
+      })
+    );
+    expect(bodyFrame(solver, solver.worldPosition('RightHand')).forward).toBeLessThan(0.1);
+    expect(bodyFrame(solver, solver.worldPosition('LeftHand')).forward).toBeGreaterThan(0.12);
+
+    applyStudentPose(
+      solver,
+      pose({
+        actionType: 'kick',
+        techniqueId: 'front_kick_double_punch',
+        stanceKind: 'front',
+        techniqueSide: 'right',
+        stanceLead: 'right',
+        progress: 0.8,
+      })
+    );
+    expect(bodyFrame(solver, solver.worldPosition('RightHand')).forward).toBeGreaterThan(0.3);
+    expect(bodyFrame(solver, solver.worldPosition('LeftHand')).forward).toBeLessThan(0.1);
+
+    applyStudentPose(
+      solver,
+      pose({
+        actionType: 'kick',
+        techniqueId: 'front_kick_double_punch',
+        stanceKind: 'front',
+        techniqueSide: 'right',
+        stanceLead: 'right',
+        progress: 1.0,
+      })
+    );
+    expect(bodyFrame(solver, solver.worldPosition('LeftHand')).forward).toBeGreaterThan(0.3);
+    expect(bodyFrame(solver, solver.worldPosition('RightHand')).forward).toBeLessThan(0.1);
+  });
+
+  it('chambers knifehand neck strike back to the side, hooks around horizontally, and finishes with a natural elbow bend', () => {
+    const { solver } = setup();
+    const knifehandAt = (p: number) => {
+      applyStudentPose(
+        solver,
+        pose({
+          actionType: 'strike',
+          techniqueId: 'knifehand_neck_strike',
+          stanceKind: 'walking',
+          techniqueSide: 'left',
+          stanceLead: 'right',
+          progress: p,
+        })
+      );
+      const shoulder = solver.worldPosition('LeftArm');
+      const elbow = solver.worldPosition('LeftForeArm');
+      const hand = solver.worldPosition('LeftHand');
+      const elbowDeg = THREE.MathUtils.radToDeg(
+        Math.acos(
+          THREE.MathUtils.clamp(
+            shoulder.clone().sub(elbow).normalize().dot(hand.clone().sub(elbow).normalize()),
+            -1,
+            1
+          )
+        )
+      );
+      return { hand: bodyFrame(solver, hand), elbowDeg, elbowDrop: shoulder.y - elbow.y };
+    };
+
+    const chamber = knifehandAt(0.36);
+    const midHook = knifehandAt(0.64);
+    const finish = knifehandAt(1.0);
+
+    // Chamber pulls naturally out to the side with an athletic ~90° bend (not crunched behind the back).
+    expect(-chamber.hand.lateral).toBeGreaterThan(0.38);
+    expect(chamber.hand.forward).toBeLessThan(0.14);
+    expect(chamber.elbowDeg).toBeGreaterThan(82);
+
+    // Mid-swing hooks around the outside (+left and +forward) before cutting inward.
+    expect(-midHook.hand.lateral).toBeGreaterThan(0.24);
+    expect(midHook.hand.forward).toBeGreaterThan(0.2);
+
+    // Finish sits slightly off-center to its own side with a clear side-view V-shape bend.
+    expect(-finish.hand.lateral).toBeGreaterThan(0.04);
+    expect(-finish.hand.lateral).toBeLessThan(0.14);
+    expect(finish.hand.forward).toBeGreaterThan(0.22);
+    expect(finish.elbowDrop).toBeGreaterThan(0.06);
+    expect(finish.elbowDeg).toBeGreaterThan(100);
+    expect(finish.elbowDeg).toBeLessThan(125);
+  });
+
+  it('faces the knifehand middle block palm away from the practitioner with natural low wrist twist', () => {
+    for (const side of ['left', 'right'] as const) {
+      const { rig, solver } = setup();
+      applyStudentPose(
+        solver,
+        pose({
+          actionType: 'block',
+          blockHeight: 'middle',
+          techniqueId: 'knifehand_middle_block',
+          stanceKind: 'back',
+          techniqueSide: side,
+          stanceLead: side,
+          progress: 1.0,
+        })
+      );
+      const bonePrefix = side === 'left' ? 'Left' : 'Right';
+      const w = solver.worldPosition(`${bonePrefix}Hand`);
+      const i = solver.worldPosition(`${bonePrefix}HandIndex1`).sub(w);
+      const m = solver.worldPosition(`${bonePrefix}HandMiddle1`).sub(w);
+      // Cross order matches rest-pose palm normal (-Y) for each hand.
+      const palm = (side === 'left' ? new THREE.Vector3().crossVectors(m, i) : new THREE.Vector3().crossVectors(i, m)).normalize();
+      // Palm faces away (+Z) from the practitioner, not inward toward the face.
+      expect(palm.z).toBeGreaterThan(0.6);
+
+      let handBone: THREE.Bone | undefined;
+      rig.root.traverse((c) => {
+        if ((c as THREE.Bone).isBone && c.name === `mixamorig${bonePrefix}Hand`) handBone = c as THREE.Bone;
+      });
+      const handTwistDeg = Math.abs(
+        THREE.MathUtils.radToDeg(new THREE.Euler().setFromQuaternion(handBone!.quaternion, 'YXZ').y)
+      );
+      expect(handTwistDeg).toBeLessThan(20);
+    }
   });
 });
 
