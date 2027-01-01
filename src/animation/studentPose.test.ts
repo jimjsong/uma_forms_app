@@ -453,6 +453,36 @@ describe('student poses: the front kick goes forwards, not backwards', () => {
     expect(rechamber.knee.height).toBeGreaterThan(rechamber.hip.height + 0.03);
     expect(rechamber.angle).toBeLessThan(85);
   });
+
+  it('stands upright over a nearly vertical support leg during a Front-Stance kick, then drops into Forward Stance on landing', () => {
+    const { solver } = setup();
+    const measureAt = (p: number) => {
+      applyStudentPose(
+        solver,
+        pose({
+          actionType: 'kick',
+          techniqueId: 'front_kick_double_punch',
+          stanceKind: 'front',
+          techniqueSide: 'right',
+          stanceLead: 'right',
+          progress: p,
+        })
+      );
+      const lHip = solver.worldPosition('LeftUpLeg');
+      const lAnkle = solver.worldPosition('LeftFoot');
+      const legVec = lHip.clone().sub(lAnkle);
+      const fwdTiltDeg = THREE.MathUtils.radToDeg(Math.atan2(Math.abs(legVec.z), legVec.y));
+      return { fwdTiltDeg, hipsY: solver.worldPosition('Hips').y };
+    };
+
+    const midKick = measureAt(0.55);
+    const landed = measureAt(1.0);
+    // Upright standing leg during kick (< 10° forward tilt), not leaning 45° forward.
+    expect(midKick.fwdTiltDeg).toBeLessThan(10);
+    // Clearly taller during kick than after dropping into the deep Forward Stance.
+    expect(midKick.hipsY).toBeGreaterThan(landed.hipsY + 0.12);
+    expect(landed.fwdTiltDeg).toBeGreaterThan(35);
+  });
 });
 
 describe('student poses: blocks finish where the textbook says', () => {

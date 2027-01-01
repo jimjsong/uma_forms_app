@@ -1068,8 +1068,7 @@ interface LegReach {
 const ANKLE_REST_X = 0.091;
 const HIP_REST_Y = 0.789;
 
-function legReach(ankle: Vec3, hipY: number, toe: Vec3, sign: number): LegReach {
-  const hip = new THREE.Vector3(ANKLE_REST_X * sign, hipY, 0);
+function legReach(ankle: Vec3, hip: THREE.Vector3, toe: Vec3): LegReach {
   const vector = new THREE.Vector3(ankle[0], ankle[1], ankle[2]).sub(hip);
   return { dir: vector.clone().normalize(), reach: vector.length(), toe: new THREE.Vector3(...toe).normalize() };
 }
@@ -1097,20 +1096,31 @@ export function kickFootTarget(
   p: number,
   side: TechniqueSide,
   stance: StanceGeometry,
-  comboFollowUp = false
+  comboFollowUp = false,
+  hipsShift: Vec3 = [0, 0, 0],
+  pelvisDropOverride?: number
 ): FootTarget {
   const s = sideSign(side);
-  const hipY = HIP_REST_Y - stance.pelvisDrop - 0.02;
+  const hipY = HIP_REST_Y - (pelvisDropOverride ?? stance.pelvisDrop + 0.02);
+  const hip = new THREE.Vector3(ANKLE_REST_X * s + hipsShift[0], hipY, hipsShift[2]);
 
   const flatToe = FLAT_FOOT_OFFSET.clone()
     .applyAxisAngle(UP, THREE.MathUtils.degToRad(stance.leadToeOutDeg) * s)
     .normalize();
-  const rest = legReach([stance.leadX * s, ANKLE_HEIGHT, stance.leadZ], hipY, [flatToe.x, flatToe.y, flatToe.z], s);
-  // Textbook Ap-Chagi chamber: knee raised cleanly above hip height (y ≈ 0.85, z ≈ 0.35),
-  // shin hanging nearly vertically underneath (~57° knee bend, toes pointing down-forward).
-  const chamber = legReach([0.09 * s, 0.53, 0.28], hipY, [0, -0.65, 0.76], s);
+  const rest = legReach([stance.leadX * s, ANKLE_HEIGHT, stance.leadZ], hip, [flatToe.x, flatToe.y, flatToe.z]);
+  // Textbook Ap-Chagi chamber: knee raised cleanly above hip height, shin tucked
+  // underneath, expressed relative to the live upright kicking hip position.
+  const chamber = legReach(
+    [0.09 * s + hipsShift[0], 0.56, 0.28 + hipsShift[2]],
+    hip,
+    [0, -0.65, 0.76]
+  );
   // Crisp chest-height snap extension (~160° knee angle, toes straight along target line).
-  const impact = legReach([0.09 * s, 0.95, 0.65], hipY, [0, 0.15, 0.99], s);
+  const impact = legReach(
+    [0.09 * s + hipsShift[0], 0.96, 0.65 + hipsShift[2]],
+    hip,
+    [0, 0.15, 0.99]
+  );
 
   const mix = (a: LegReach, b: LegReach, t: number): LegReach => ({
     dir: slerpVec(a.dir, b.dir, t),
@@ -1120,7 +1130,7 @@ export function kickFootTarget(
 
   if (comboFollowUp) {
     // Combo kicks (Front Kick + Double Punch or Front Kick + Low Block + Punch):
-    // hold crisp impact through p=0.62, re-chamber and plant smoothly by p=0.84
+    // hold crisp impact through p=0.62, re-chamber and plant smoothly by p=0.86
     // so both follow-up hand techniques execute cleanly without velocity spikes.
     let phase: LegReach;
     if (p < 0.22) phase = mix(rest, chamber, smoothstep(p / 0.22));
@@ -1134,8 +1144,7 @@ export function kickFootTarget(
     if (p >= 0.86) {
       return { ankle: [stance.leadX * s, ANKLE_HEIGHT, stance.leadZ], toe: [flatToe.x, flatToe.y, flatToe.z] };
     }
-    const hip = new THREE.Vector3(ANKLE_REST_X * s, hipY, 0);
-    const ankle = hip.addScaledVector(phase.dir, phase.reach);
+    const ankle = hip.clone().addScaledVector(phase.dir, phase.reach);
     return { ankle: [ankle.x, ankle.y, ankle.z], toe: [phase.toe.x, phase.toe.y, phase.toe.z] };
   }
 
@@ -1151,8 +1160,7 @@ export function kickFootTarget(
   if (p >= 0.9) {
     return { ankle: [stance.leadX * s, ANKLE_HEIGHT, stance.leadZ], toe: [flatToe.x, flatToe.y, flatToe.z] };
   }
-  const hip = new THREE.Vector3(ANKLE_REST_X * s, hipY, 0);
-  const ankle = hip.addScaledVector(phase.dir, phase.reach);
+  const ankle = hip.clone().addScaledVector(phase.dir, phase.reach);
   return { ankle: [ankle.x, ankle.y, ankle.z], toe: [phase.toe.x, phase.toe.y, phase.toe.z] };
 }
 
@@ -1160,11 +1168,12 @@ export function kickFootTarget(
 function kneeStrikeFootTarget(p: number, side: TechniqueSide, stance: StanceGeometry): FootTarget {
   const s = sideSign(side);
   const hipY = HIP_REST_Y - stance.pelvisDrop;
+  const hip = new THREE.Vector3(ANKLE_REST_X * s, hipY, 0);
   const flatToe = FLAT_FOOT_OFFSET.clone()
     .applyAxisAngle(UP, THREE.MathUtils.degToRad(stance.leadToeOutDeg) * s)
     .normalize();
-  const rest = legReach([stance.leadX * s, ANKLE_HEIGHT, stance.leadZ], hipY, [flatToe.x, flatToe.y, flatToe.z], s);
-  const peak = legReach([0.09 * s, 0.56, 0.3], hipY, [0, -0.7, 0.71], s);
+  const rest = legReach([stance.leadX * s, ANKLE_HEIGHT, stance.leadZ], hip, [flatToe.x, flatToe.y, flatToe.z]);
+  const peak = legReach([0.09 * s, 0.56, 0.3], hip, [0, -0.7, 0.71]);
   const mix = (a: LegReach, b: LegReach, t: number): LegReach => ({
     dir: slerpVec(a.dir, b.dir, t),
     reach: a.reach + (b.reach - a.reach) * t,
@@ -1178,8 +1187,7 @@ function kneeStrikeFootTarget(p: number, side: TechniqueSide, stance: StanceGeom
   if (p >= 0.9) {
     return { ankle: [stance.leadX * s, ANKLE_HEIGHT, stance.leadZ], toe: [flatToe.x, flatToe.y, flatToe.z] };
   }
-  const hip = new THREE.Vector3(ANKLE_REST_X * s, hipY, 0);
-  const ankle = hip.addScaledVector(phase.dir, phase.reach);
+  const ankle = hip.clone().addScaledVector(phase.dir, phase.reach);
   return { ankle: [ankle.x, ankle.y, ankle.z], toe: [phase.toe.x, phase.toe.y, phase.toe.z] };
 }
 
@@ -1246,6 +1254,25 @@ function torsoYawFor(input: StudentPoseInput, p: number, s: number): number {
 }
 
 /**
+ * Upright kicking posture weight: 1 while airborne executing the kick (standing
+ * tall directly over a near-vertical support leg), easing smoothly to 0 as the
+ * kicking foot plants into the landing stance (e.g. deep Forward Stance).
+ */
+function kickUprightWeight(input: StudentPoseInput, p: number): number {
+  if (input.actionType !== 'kick') return 0;
+  const isCombo =
+    input.techniqueId === 'front_kick_double_punch' ||
+    input.techniqueId === 'front_kick_low_block_punch';
+  const riseEnd = isCombo ? 0.22 : 0.26;
+  const landEnd = isCombo ? 0.86 : 0.9;
+  if (p <= 0) return 0;
+  if (p < riseEnd) return smoothstep(p / riseEnd);
+  if (p <= 0.62) return 1;
+  if (p >= landEnd) return 0;
+  return 1 - smoothstep((p - 0.62) / (landEnd - 0.62));
+}
+
+/**
  * The pose a step finishes in, read from the same formulas `applyStudentPose`
  * uses. Used to snapshot the previous step when a boundary is crossed.
  */
@@ -1255,11 +1282,20 @@ export function finishStanceState(
 ): { pelvisDrop: number; torsoYawDeg: number; hipShare: number } {
   const stance = stanceFor(input);
   const s = sideSign(input.techniqueSide);
-  const kickDrop = input.actionType === 'kick' && input.stanceKind !== 'front' ? 0.02 : 0;
+  const p = clamp01(progress);
+  const upright = kickUprightWeight(input, p);
+  // While executing a kick, stand upright over the vertical support leg
+  // (pelvisDrop ≈ 0.02 m) instead of squatting into the landing Forward Stance,
+  // then drop smoothly into the full stance as the kicking foot lands.
+  const kickPelvisDrop = 0.02;
+  const pelvisDrop =
+    input.actionType === 'kick'
+      ? stance.pelvisDrop + (kickPelvisDrop - stance.pelvisDrop) * upright
+      : stance.pelvisDrop;
   const hipShare = input.stanceKind === 'horse' ? 1.0 : input.stanceKind === 'back' ? 0.75 : 0.35;
   return {
-    pelvisDrop: stance.pelvisDrop + kickDrop,
-    torsoYawDeg: torsoYawFor(input, clamp01(progress), s),
+    pelvisDrop,
+    torsoYawDeg: torsoYawFor(input, p, s),
     hipShare,
   };
 }
@@ -1301,7 +1337,21 @@ export function applyStudentPose(solver: PoseSolver, input: StudentPoseInput): v
     ? entry.prevTorsoYawDeg + (finish.torsoYawDeg - entry.prevTorsoYawDeg) * u
     : finish.torsoYawDeg;
 
-  solver.translate('Hips', new THREE.Vector3(0, -pelvisDrop, 0));
+  // During a kick, stack the hips directly above the planted support ankle so
+  // the support leg stands nearly vertical (up-and-down) during the kick and
+  // then drives smoothly forward into the landing stance as the foot plants.
+  const uprightKick = kickUprightWeight(input, p);
+  const supportSide = otherSide(side);
+  const targetHipsShiftX = isKick
+    ? (stance.rearX - ANKLE_REST_X) * sideSign(supportSide) * 0.55 * uprightKick
+    : 0;
+  const targetHipsShiftZ = isKick ? Math.min(0, stance.rearZ + 0.05) * uprightKick : 0;
+  const hipsShiftX = entry ? targetHipsShiftX * u : targetHipsShiftX;
+  const hipsShiftZ = entry ? targetHipsShiftZ * u : targetHipsShiftZ;
+  const hipsShiftBody: Vec3 = [hipsShiftX, 0, hipsShiftZ];
+  const hipsShiftWorld = toWorld(hipsShiftBody).sub(toWorld([0, 0, 0]));
+
+  solver.translate('Hips', new THREE.Vector3(hipsShiftWorld.x, -pelvisDrop, hipsShiftWorld.z));
   const hipShare =
     entry?.prevHipShare !== undefined
       ? entry.prevHipShare + (finish.hipShare - entry.prevHipShare) * u
@@ -1319,12 +1369,12 @@ export function applyStudentPose(solver: PoseSolver, input: StudentPoseInput): v
     input.techniqueId === 'front_kick_double_punch' ||
     input.techniqueId === 'front_kick_low_block_punch';
   if (isKick) {
-    // Counterbalance: smoothly lean the torso back while the kicking leg is airborne,
-    // returning upright as the foot lands so step boundaries stay seamless.
+    // Counterbalance: gentle upright counterbalance while the kicking leg is airborne,
+    // returning vertical as the foot lands so step boundaries stay seamless.
     const leanEnd = isComboKick ? 0.86 : KICK_PUNCH_START;
     const leanWeight = p < leanEnd ? Math.sin(Math.PI * clamp01(p / leanEnd)) : 0;
     if (leanWeight > 1e-4) {
-      solver.rotateAboutWorldAxis('Hips', dirToWorld([1, 0, 0]), THREE.MathUtils.degToRad(-7 * leanWeight));
+      solver.rotateAboutWorldAxis('Hips', dirToWorld([1, 0, 0]), THREE.MathUtils.degToRad(-4 * leanWeight));
     }
   }
 
@@ -1428,21 +1478,21 @@ export function applyStudentPose(solver: PoseSolver, input: StudentPoseInput): v
     const foot =
       input.techniqueId === 'knee_strike'
         ? kneeStrikeFootTarget(p, side, stance)
-        : kickFootTarget(p, side, stance, isComboKick);
+        : kickFootTarget(p, side, stance, isComboKick, hipsShiftBody, pelvisDrop);
     const live = toWorld(foot.ankle);
-    const supportSide = otherSide(side);
+    const supportSideFoot = otherSide(side);
     plantFoot(side, stance.leadX, stance.leadZ, stance.leadToeOutDeg, live, false);
     const kicking = solver.worldPosition(`${boneSide(side)}Foot`, new THREE.Vector3());
     solver.aimChildAt(`${boneSide(side)}Foot`, kicking.clone().addScaledVector(dirToWorld(foot.toe), FOOT_LENGTH));
     solver.alignRoll(`${boneSide(side)}Foot`, UP);
-    plantFoot(supportSide, stance.rearX, stance.rearZ, stance.rearToeOutDeg);
+    plantFoot(supportSideFoot, stance.rearX, stance.rearZ, stance.rearToeOutDeg);
   } else {
     plantFoot(lead, stance.leadX, stance.leadZ, stance.leadToeOutDeg);
     plantFoot(rear, stance.rearX, stance.rearZ, stance.rearToeOutDeg);
   }
 
   // ── 3. Arms ───────────────────────────────────────────────────────────────
-  applyArms(solver, input, p, toWorld, dirToWorld, bodyVolume(solver), u, PELVIS_FORWARD);
+  applyArms(solver, input, p, toWorld, dirToWorld, bodyVolume(solver), u, PELVIS_FORWARD, hipsShiftWorld);
 
   // ── 4. Gaze ───────────────────────────────────────────────────────────────
   // The head leads a turn: it carries the boundary's heading change on a fast
@@ -1769,7 +1819,8 @@ function applyArms(
   dirToWorld: (direction: Vec3 | THREE.Vector3) => THREE.Vector3,
   volume: Capsule[],
   u: number,
-  pelvisForward: THREE.Vector3
+  pelvisForward: THREE.Vector3,
+  hipsShiftWorld: THREE.Vector3
 ): void {
   /**
    * Solve one arm, with the body treated as solid.
@@ -1789,7 +1840,7 @@ function applyArms(
       if (target.blend.bow) out.addScaledVector(dirToWorld([0, 0, 1]), target.blend.bow);
       return out;
     }
-    if (!target.reach) return toWorld(target.wrist);
+    if (!target.reach) return toWorld(target.wrist).add(hipsShiftWorld);
     const shoulder = solver.worldPosition(`${boneSide(armSide)}Arm`, new THREE.Vector3());
     return shoulder.addScaledVector(dirToWorld(target.reach.direction), target.reach.length);
   };
